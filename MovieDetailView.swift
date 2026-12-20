@@ -1,6 +1,7 @@
 import SwiftUI
 import WebKit
 import UIKit
+
 struct MovieDetailView: View {
     let movie: Movie
     var showBooking: Bool = false
@@ -38,45 +39,6 @@ struct MovieDetailView: View {
     }
 
     var body: some View {
-        if useNewTheme {
-            NewThemeDetailView(movie: movie, vm: MovieDetailViewModel())
-                .environmentObject(appState)
-        } else {
-            ZStack {
-                backgroundLayer
-                ScrollView {
-                    VStack(spacing: 0) {
-                        headerSection
-                        posterAndInfoSection
-                        serverListSection
-                        sourceButtonsSection
-                        actionButtonsSection
-                        collectionSection
-                        latestEpisodeSection
-                        seasonsSection
-                        actorsSection
-                        similarSection
-                    }
-                    .padding(.horizontal, 20)
-                    Spacer().frame(height: 100)
-                }
-                .ignoresSafeArea(edges: .top)
-            }
-            .navigationBarBackButtonHidden(true)
-            
-            .onAppear {
-                NotificationCenter.default.post(name: NSNotification.Name("HideTabBar"), object: nil)
-            }
-            .onDisappear {
-                if !useNewTheme {
-                    NotificationCenter.default.post(name: NSNotification.Name("ShowTabBar"), object: nil)
-                }
-            }
-            .toolbar(.hidden, for: .tabBar)
-            .task {
-                await vm.load(movieId: movie.id, mediaType: movie.mediaType ?? "tv")
-                await vm.loadServers(movieId: movie.id, mediaType: movie.mediaType ?? "tv", title: movie.title)
-                if MappingCache.getDirectSlug(tmdbID: movie.id,     var body: some View {
         if useNewTheme {
             NewThemeDetailView(movie: movie, vm: MovieDetailViewModel())
                 .environmentObject(appState)
@@ -212,7 +174,7 @@ struct MovieDetailView: View {
         }.joined(separator: " • ")
     }
 
-        @ViewBuilder
+    @ViewBuilder
     private var newEpisodeBadgeSection: some View {
         if let newEp = appState.latestNewEpisode(movieId: movie.id), appState.hasNewEpisode(movieId: movie.id) {
             Button {
@@ -791,6 +753,7 @@ struct MovieDetailView: View {
         await MainActor.run { self.ratings = (tmdbScore, imdbRating, rtRating) }
     }
 }
+
 // MARK: - Save To List Popup
 struct SaveToListPopup: View {
     let movie: Movie
@@ -829,13 +792,13 @@ struct SaveToListPopup: View {
                     ScrollView {
                         ForEach(appState.movieLists) { list in
                             Button {
-    if !list.movies.contains(where: { $0.id == movie.id }) {
-        if let idx = appState.movieLists.firstIndex(where: { $0.id == list.id }) {
-            appState.movieLists[idx].movies.append(movie)
-            appState.save()
-        }
-    }
-    dismiss()
+                                if !list.movies.contains(where: { $0.id == movie.id }) {
+                                    if let idx = appState.movieLists.firstIndex(where: { $0.id == list.id }) {
+                                        appState.movieLists[idx].movies.append(movie)
+                                        appState.save()
+                                    }
+                                }
+                                dismiss()
                             } label: {
                                 HStack {
                                     Image(systemName: "folder.fill").foregroundColor(.gray)
@@ -843,8 +806,8 @@ struct SaveToListPopup: View {
                                     Spacer()
                                     Text("\(list.movies.count)").font(.caption).foregroundColor(.gray)
                                     if list.movies.contains(where: { $0.id == movie.id }) {
-    Image(systemName: "checkmark").foregroundColor(.green)
-}
+                                        Image(systemName: "checkmark").foregroundColor(.green)
+                                    }
                                 }
                                 .padding()
                                 .background(RoundedRectangle(cornerRadius: 12).fill(.white.opacity(0.08)))
@@ -860,16 +823,16 @@ struct SaveToListPopup: View {
                                 .textFieldStyle(.plain).foregroundColor(.white)
                                 .padding(10).background(RoundedRectangle(cornerRadius: 8).fill(.white.opacity(0.1)))
                             Button("Tạo") {
-    if !newListName.trimmingCharacters(in: .whitespaces).isEmpty {
-        var newList = MovieList(name: newListName)
-        newList.movies = [movie]
-        appState.movieLists.append(newList)
-        appState.save()
-        newListName = ""
-        showNewListField = false
-        dismiss()
-    }
-}
+                                if !newListName.trimmingCharacters(in: .whitespaces).isEmpty {
+                                    var newList = MovieList(name: newListName)
+                                    newList.movies = [movie]
+                                    appState.movieLists.append(newList)
+                                    appState.save()
+                                    newListName = ""
+                                    showNewListField = false
+                                    dismiss()
+                                }
+                            }
                             .font(.system(size: 13, weight: .bold)).foregroundColor(.white)
                             .padding(.horizontal, 14).padding(.vertical, 10)
                             .background(Capsule().fill(.ultraThinMaterial))
@@ -949,6 +912,7 @@ struct WebView: UIViewRepresentable {
     
     func updateUIView(_ uiView: WKWebView, context: Context) {}
 }
+
 // MARK: - New Theme Detail View
 struct NewThemeDetailView: View {
     let movie: Movie
@@ -964,273 +928,273 @@ struct NewThemeDetailView: View {
     var releaseDateText: String { movie.releaseDate ?? movie.yearText }
     
     var body: some View {
-    ZStack {
-        ScrollView {
-            VStack(spacing: 0) {
-                // Poster full màn hình với khung blur đè lên
-                CachedAsyncImage(url: movie.posterURL)
-                    .aspectRatio(contentMode: .fill)
-                    .frame(width: UIScreen.main.bounds.width, height: UIScreen.main.bounds.height)
-                    .clipped()
-                    .overlay(alignment: .bottom) {
-                        // Khung blur nằm đè lên nửa dưới poster
-                        VStack(alignment: .leading, spacing: 12) {
-                            HStack(alignment: .top) {
-    Text(movie.title)
-        .font(.system(size: 22, weight: .bold))
-        .foregroundColor(.white)
-        .lineLimit(2)
-    
-    Spacer()
-    
-    // Chất lượng góc trên phải
-    Text(getQuality())
-        .font(.system(size: 9, weight: .bold))
-        .foregroundColor(.white)
-        .padding(.horizontal, 8)
-        .padding(.vertical, 3)
-        .background(Capsule().stroke(.white.opacity(0.5), lineWidth: 0.5))
-}
-                            
-                            if let genres = vm.detail?.genres, !genres.isEmpty {
-                                HStack(spacing: 6) {
-                                    ForEach(genres.prefix(3), id: \.id) { genre in
-                                        Text(genre.name.replacingOccurrences(of: "Phim ", with: ""))
-                                            .font(.system(size: 10))
-                                            .foregroundColor(.white.opacity(0.7))
-                                            .padding(.horizontal, 10)
-                                            .padding(.vertical, 4)
-                                            .background(Capsule().fill(.white.opacity(0.1)))
-                                    }
-                                }
-                            }
-                            
-                            HStack(spacing: 8) {
-                                HStack(spacing: 3) {
-                                    Image(systemName: "star.fill")
-                                        .font(.system(size: 10))
-                                        .foregroundColor(.yellow)
-                                    Text(String(format: "%.1f", movie.voteAverage))
-                                        .font(.system(size: 12, weight: .semibold))
+        ZStack {
+            ScrollView {
+                VStack(spacing: 0) {
+                    // Poster full màn hình với khung blur đè lên
+                    CachedAsyncImage(url: movie.posterURL)
+                        .aspectRatio(contentMode: .fill)
+                        .frame(width: UIScreen.main.bounds.width, height: UIScreen.main.bounds.height)
+                        .clipped()
+                        .overlay(alignment: .bottom) {
+                            // Khung blur nằm đè lên nửa dưới poster
+                            VStack(alignment: .leading, spacing: 12) {
+                                HStack(alignment: .top) {
+                                    Text(movie.title)
+                                        .font(.system(size: 22, weight: .bold))
                                         .foregroundColor(.white)
-                                }
-                                Text("•").foregroundColor(.gray)
-                                Text(releaseDateText)
-                                    .font(.system(size: 11))
-                                    .foregroundColor(.gray)
-                                Text("•").foregroundColor(.gray)
-                                if let runtime = vm.detail?.runtime, runtime > 0 {
-                                    Text("\(runtime) phút")
-                                        .font(.system(size: 11))
-                                        .foregroundColor(.gray)
-                                }
-                            }
-                            
-                            Text(movie.overview.isEmpty ? "Chưa có mô tả." : movie.overview)
-                                .font(.system(size: 13))
-                                .foregroundColor(.white.opacity(0.8))
-                                .lineLimit(showFullOverview ? nil : 3)
-                                .multilineTextAlignment(.leading)
-                            
-                            if movie.overview.count > 120 {
-    Button(showFullOverview ? "ẩn bớt" : "more") {
-        withAnimation { showFullOverview.toggle() }
-    }
-    .font(.system(size: 11))
-    .foregroundColor(.orange)
-}
-                            
-                            HStack(spacing: 10) {
-                                Button {
-                                    presentPlayer()
-                                } label: {
-                                    Text("Xem ngay")
-                                        .font(.system(size: 14, weight: .bold))
-                                        .foregroundColor(.black)
-                                        .frame(maxWidth: .infinity)
-                                        .padding(.vertical, 12)
-                                        .background(Capsule().fill(.white))
+                                        .lineLimit(2)
+                                    
+                                    Spacer()
+                                    
+                                    // Chất lượng góc trên phải
+                                    Text(getQuality())
+                                        .font(.system(size: 9, weight: .bold))
+                                        .foregroundColor(.white)
+                                        .padding(.horizontal, 8)
+                                        .padding(.vertical, 3)
+                                        .background(Capsule().stroke(.white.opacity(0.5), lineWidth: 0.5))
                                 }
                                 
-                                Button {
-                                    if appState.favorites.contains(where: { $0.id == movie.id }) {
-                                        appState.favorites.removeAll { $0.id == movie.id }
-                                        appState.save()
-                                    } else {
-                                        showSavePopup = true
-                                    }
-                                } label: {
-                                    Text(appState.favorites.contains(where: { $0.id == movie.id }) ? "Đã lưu" : "Lưu")
-                                        .font(.system(size: 12, weight: .semibold))
-                                        .foregroundColor(.white)
-                                        .padding(.horizontal, 20)
-                                        .padding(.vertical, 12)
-                                        .background(Capsule().stroke(.white.opacity(0.5), lineWidth: 1))
-                                }
-                            }
-                        }
-                        .padding(24)
-.background(
-    RoundedRectangle(cornerRadius: 24)
-        .fill(.regularMaterial)
-        .overlay(RoundedRectangle(cornerRadius: 24).stroke(.white.opacity(0.5), lineWidth: 0.3))
-)
-.padding(.horizontal, 12)
-.padding(.bottom, 10)
-                    }
-                
-                // Phần dưới - background đen (giữ nguyên)
-                VStack(alignment: .leading, spacing: 20) {
-                    // Seasons hoặc Related Movies
-                    if !vm.seasons.isEmpty {
-                        Text("Seasons")
-                            .font(.title3).fontWeight(.bold)
-                            .foregroundColor(.white)
-                        
-                        ScrollView(.horizontal, showsIndicators: false) {
-                            HStack(spacing: 12) {
-                                ForEach(vm.seasons) { season in
-                                    Button {
-                                        selectedSeason = season.seasonNumber
-                                        showEpisodePopup = true
-                                    } label: {
-                                        VStack(spacing: 6) {
-                                            if let url = season.posterURL {
-                                                CachedAsyncImage(url: url)
-                                                    .aspectRatio(2/3, contentMode: .fill)
-                                                    .frame(width: 100, height: 150)
-                                                    .clipShape(RoundedRectangle(cornerRadius: 10))
-                                            } else {
-                                                RoundedRectangle(cornerRadius: 10)
-                                                    .fill(.ultraThinMaterial)
-                                                    .frame(width: 100, height: 150)
-                                            }
-                                            Text(season.name)
-                                                .font(.system(size: 10, weight: .semibold))
-                                                .foregroundColor(.white)
-                                                .lineLimit(1)
-                                            Text("\(season.episodeCount) tập")
-                                                .font(.system(size: 9))
-                                                .foregroundColor(.gray)
-                                        }
-                                    }
-                                }
-                            }
-                        }
-                    } else if !vm.similar.isEmpty {
-                        Text("Related Movies")
-                            .font(.title3).fontWeight(.bold)
-                            .foregroundColor(.white)
-                        
-                        ScrollView(.horizontal, showsIndicators: false) {
-                            HStack(spacing: 12) {
-                                ForEach(vm.similar.prefix(10)) { m in
-                                    NavigationLink(destination: MovieDetailView(movie: m)) {
-                                        VStack(spacing: 6) {
-                                            CachedAsyncImage(url: m.posterURL)
-                                                .aspectRatio(2/3, contentMode: .fill)
-                                                .frame(width: 100, height: 150)
-                                                .clipShape(RoundedRectangle(cornerRadius: 10))
-                                            Text(m.title)
+                                if let genres = vm.detail?.genres, !genres.isEmpty {
+                                    HStack(spacing: 6) {
+                                        ForEach(genres.prefix(3), id: \.id) { genre in
+                                            Text(genre.name.replacingOccurrences(of: "Phim ", with: ""))
                                                 .font(.system(size: 10))
-                                                .foregroundColor(.white)
-                                                .lineLimit(2)
-                                                .frame(width: 100)
+                                                .foregroundColor(.white.opacity(0.7))
+                                                .padding(.horizontal, 10)
+                                                .padding(.vertical, 4)
+                                                .background(Capsule().fill(.white.opacity(0.1)))
                                         }
                                     }
                                 }
+                                
+                                HStack(spacing: 8) {
+                                    HStack(spacing: 3) {
+                                        Image(systemName: "star.fill")
+                                            .font(.system(size: 10))
+                                            .foregroundColor(.yellow)
+                                        Text(String(format: "%.1f", movie.voteAverage))
+                                            .font(.system(size: 12, weight: .semibold))
+                                            .foregroundColor(.white)
+                                    }
+                                    Text("•").foregroundColor(.gray)
+                                    Text(releaseDateText)
+                                        .font(.system(size: 11))
+                                        .foregroundColor(.gray)
+                                    Text("•").foregroundColor(.gray)
+                                    if let runtime = vm.detail?.runtime, runtime > 0 {
+                                        Text("\(runtime) phút")
+                                            .font(.system(size: 11))
+                                            .foregroundColor(.gray)
+                                    }
+                                }
+                                
+                                Text(movie.overview.isEmpty ? "Chưa có mô tả." : movie.overview)
+                                    .font(.system(size: 13))
+                                    .foregroundColor(.white.opacity(0.8))
+                                    .lineLimit(showFullOverview ? nil : 3)
+                                    .multilineTextAlignment(.leading)
+                                
+                                if movie.overview.count > 120 {
+                                    Button(showFullOverview ? "ẩn bớt" : "more") {
+                                        withAnimation { showFullOverview.toggle() }
+                                    }
+                                    .font(.system(size: 11))
+                                    .foregroundColor(.orange)
+                                }
+                                
+                                HStack(spacing: 10) {
+                                    Button {
+                                        presentPlayer()
+                                    } label: {
+                                        Text("Xem ngay")
+                                            .font(.system(size: 14, weight: .bold))
+                                            .foregroundColor(.black)
+                                            .frame(maxWidth: .infinity)
+                                            .padding(.vertical, 12)
+                                            .background(Capsule().fill(.white))
+                                    }
+                                    
+                                    Button {
+                                        if appState.favorites.contains(where: { $0.id == movie.id }) {
+                                            appState.favorites.removeAll { $0.id == movie.id }
+                                            appState.save()
+                                        } else {
+                                            showSavePopup = true
+                                        }
+                                    } label: {
+                                        Text(appState.favorites.contains(where: { $0.id == movie.id }) ? "Đã lưu" : "Lưu")
+                                            .font(.system(size: 12, weight: .semibold))
+                                            .foregroundColor(.white)
+                                            .padding(.horizontal, 20)
+                                            .padding(.vertical, 12)
+                                            .background(Capsule().stroke(.white.opacity(0.5), lineWidth: 1))
+                                    }
+                                }
                             }
+                            .padding(24)
+                            .background(
+                                RoundedRectangle(cornerRadius: 24)
+                                    .fill(.regularMaterial)
+                                    .overlay(RoundedRectangle(cornerRadius: 24).stroke(.white.opacity(0.5), lineWidth: 0.3))
+                            )
+                            .padding(.horizontal, 12)
+                            .padding(.bottom, 10)
                         }
-                    }
                     
-                    // Top Cast
-                    if !vm.actors.isEmpty {
-                        Text("Top Cast")
-                            .font(.title3).fontWeight(.bold)
-                            .foregroundColor(.white)
-                        
-                        ScrollView(.horizontal, showsIndicators: false) {
-                            HStack(spacing: 16) {
-                                ForEach(vm.actors.prefix(15)) { actor in
-                                    NavigationLink(destination: ActorDetailView(actor: actor)) {
-                                        VStack(spacing: 6) {
-                                            CachedAsyncImage(url: actor.profileURL)
-                                                .aspectRatio(contentMode: .fill)
-                                                .frame(width: 70, height: 70)
-                                                .clipShape(Circle())
-                                            if let character = actor.character, !character.isEmpty {
-                                                Text(character)
+                    // Phần dưới - background đen (giữ nguyên)
+                    VStack(alignment: .leading, spacing: 20) {
+                        // Seasons hoặc Related Movies
+                        if !vm.seasons.isEmpty {
+                            Text("Seasons")
+                                .font(.title3).fontWeight(.bold)
+                                .foregroundColor(.white)
+                            
+                            ScrollView(.horizontal, showsIndicators: false) {
+                                HStack(spacing: 12) {
+                                    ForEach(vm.seasons) { season in
+                                        Button {
+                                            selectedSeason = season.seasonNumber
+                                            showEpisodePopup = true
+                                        } label: {
+                                            VStack(spacing: 6) {
+                                                if let url = season.posterURL {
+                                                    CachedAsyncImage(url: url)
+                                                        .aspectRatio(2/3, contentMode: .fill)
+                                                        .frame(width: 100, height: 150)
+                                                        .clipShape(RoundedRectangle(cornerRadius: 10))
+                                                } else {
+                                                    RoundedRectangle(cornerRadius: 10)
+                                                        .fill(.ultraThinMaterial)
+                                                        .frame(width: 100, height: 150)
+                                                }
+                                                Text(season.name)
                                                     .font(.system(size: 10, weight: .semibold))
                                                     .foregroundColor(.white)
                                                     .lineLimit(1)
+                                                Text("\(season.episodeCount) tập")
+                                                    .font(.system(size: 9))
+                                                    .foregroundColor(.gray)
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        } else if !vm.similar.isEmpty {
+                            Text("Related Movies")
+                                .font(.title3).fontWeight(.bold)
+                                .foregroundColor(.white)
+                            
+                            ScrollView(.horizontal, showsIndicators: false) {
+                                HStack(spacing: 12) {
+                                    ForEach(vm.similar.prefix(10)) { m in
+                                        NavigationLink(destination: MovieDetailView(movie: m)) {
+                                            VStack(spacing: 6) {
+                                                CachedAsyncImage(url: m.posterURL)
+                                                    .aspectRatio(2/3, contentMode: .fill)
+                                                    .frame(width: 100, height: 150)
+                                                    .clipShape(RoundedRectangle(cornerRadius: 10))
+                                                Text(m.title)
+                                                    .font(.system(size: 10))
+                                                    .foregroundColor(.white)
+                                                    .lineLimit(2)
+                                                    .frame(width: 100)
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                        
+                        // Top Cast
+                        if !vm.actors.isEmpty {
+                            Text("Top Cast")
+                                .font(.title3).fontWeight(.bold)
+                                .foregroundColor(.white)
+                            
+                            ScrollView(.horizontal, showsIndicators: false) {
+                                HStack(spacing: 16) {
+                                    ForEach(vm.actors.prefix(15)) { actor in
+                                        NavigationLink(destination: ActorDetailView(actor: actor)) {
+                                            VStack(spacing: 6) {
+                                                CachedAsyncImage(url: actor.profileURL)
+                                                    .aspectRatio(contentMode: .fill)
+                                                    .frame(width: 70, height: 70)
+                                                    .clipShape(Circle())
+                                                if let character = actor.character, !character.isEmpty {
+                                                    Text(character)
+                                                        .font(.system(size: 10, weight: .semibold))
+                                                        .foregroundColor(.white)
+                                                        .lineLimit(1)
+                                                        .frame(width: 80)
+                                                }
+                                                Text(actor.name)
+                                                    .font(.system(size: 9))
+                                                    .foregroundColor(.gray)
+                                                    .lineLimit(1)
                                                     .frame(width: 80)
                                             }
-                                            Text(actor.name)
-                                                .font(.system(size: 9))
-                                                .foregroundColor(.gray)
-                                                .lineLimit(1)
-                                                .frame(width: 80)
                                         }
                                     }
                                 }
                             }
                         }
                     }
+                    .padding(.horizontal, 20)
+                    .padding(.top, 10)
+                    .background(Color.black.ignoresSafeArea())
+                    .padding(.bottom, 50)
                 }
-                .padding(.horizontal, 20)
-                .padding(.top, 10)
-                .background(Color.black.ignoresSafeArea())
-                .padding(.bottom, 50)
             }
-        }
-        .ignoresSafeArea(edges: .top)
-        
-        // Nút back
-        VStack {
-            HStack {
-                Button {
-                    dismiss()
-                } label: {
-                    Image(systemName: "chevron.left")
-                        .font(.system(size: 24, weight: .bold))
-                        .foregroundColor(.white)
-                        .padding(14)
-                        .background(Circle().fill(.ultraThinMaterial.opacity(0.3)))
+            .ignoresSafeArea(edges: .top)
+            
+            // Nút back
+            VStack {
+                HStack {
+                    Button {
+                        dismiss()
+                    } label: {
+                        Image(systemName: "chevron.left")
+                            .font(.system(size: 24, weight: .bold))
+                            .foregroundColor(.white)
+                            .padding(14)
+                            .background(Circle().fill(.ultraThinMaterial.opacity(0.3)))
+                    }
+                    Spacer()
                 }
                 Spacer()
             }
-            Spacer()
+            .padding(.horizontal, 20)
+            .padding(.top, 54)
         }
-        .padding(.horizontal, 20)
-        .padding(.top, 54)
-    }
-    .navigationBarHidden(true)
-    .onAppear {
-        NotificationCenter.default.post(name: NSNotification.Name("HideTabBar"), object: nil)
-    }
-    .onDisappear {
-        NotificationCenter.default.post(name: NSNotification.Name("ShowTabBar"), object: nil)
-    }
-    .overlay {
-    if showEpisodePopup {
-        ZStack {
-            Color.black.opacity(0.5).ignoresSafeArea()
-                .onTapGesture { showEpisodePopup = false }
-            
-            EpisodePopupView(vm: vm, movie: movie, season: selectedSeason ?? 1, onDismiss: {
-                showEpisodePopup = false
-            })
-                .environmentObject(appState)
-                .frame(maxHeight: UIScreen.main.bounds.height * 0.6)
-                .fixedSize(horizontal: false, vertical: true)
-                .clipShape(RoundedRectangle(cornerRadius: 20))
-                .padding(.horizontal, 16)
-                .transition(.scale(scale: 0.8).combined(with: .opacity))
+        .navigationBarHidden(true)
+        .onAppear {
+            NotificationCenter.default.post(name: NSNotification.Name("HideTabBar"), object: nil)
         }
-        .animation(.spring(response: 0.3, dampingFraction: 0.8), value: showEpisodePopup)
-    }
-}
-    .sheet(isPresented: $showSavePopup) {
+        .onDisappear {
+            NotificationCenter.default.post(name: NSNotification.Name("ShowTabBar"), object: nil)
+        }
+        .overlay {
+            if showEpisodePopup {
+                ZStack {
+                    Color.black.opacity(0.5).ignoresSafeArea()
+                        .onTapGesture { showEpisodePopup = false }
+                    
+                    EpisodePopupView(vm: vm, movie: movie, season: selectedSeason ?? 1, onDismiss: {
+                        showEpisodePopup = false
+                    })
+                    .environmentObject(appState)
+                    .frame(maxHeight: UIScreen.main.bounds.height * 0.6)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .clipShape(RoundedRectangle(cornerRadius: 20))
+                    .padding(.horizontal, 16)
+                    .transition(.scale(scale: 0.8).combined(with: .opacity))
+                }
+                .animation(.spring(response: 0.3, dampingFraction: 0.8), value: showEpisodePopup)
+            }
+        }
+        .sheet(isPresented: $showSavePopup) {
             SaveToListPopup(movie: movie)
                 .environmentObject(appState)
                 .presentationDetents([.medium])
@@ -1240,6 +1204,7 @@ struct NewThemeDetailView: View {
             await vm.loadServers(movieId: movie.id, mediaType: movie.mediaType, title: movie.title)
         }
     }
+
     func getQuality() -> String {
         if !vm.serverList.isEmpty {
             for server in vm.serverList {
@@ -1278,89 +1243,89 @@ struct EpisodePopupView: View {
     let onDismiss: () -> Void
     @EnvironmentObject var appState: AppState
     
-    
     private let columns = [GridItem(.flexible(), spacing: 8), GridItem(.flexible(), spacing: 8)]
     
     var body: some View {
         VStack(spacing: 0) {
-                // Header
-                HStack {
-                    VStack(alignment: .leading, spacing: 4) {
-                        Text(movie.title)
-                            .font(.system(size: 16, weight: .bold))
-                            .foregroundColor(.white)
-                            .lineLimit(1)
-                        Text("Season \(season)")
-                            .font(.system(size: 12, weight: .medium))
-                            .foregroundColor(.white.opacity(0.6))
-                    }
-                    Spacer()
-                    Button {
-    onDismiss()
-} label: {
-    Image(systemName: "xmark.circle.fill")
-        .font(.system(size: 22))
-        .foregroundColor(.white.opacity(0.6))
-}
+            // Header
+            HStack {
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(movie.title)
+                        .font(.system(size: 16, weight: .bold))
+                        .foregroundColor(.white)
+                        .lineLimit(1)
+                    Text("Season \(season)")
+                        .font(.system(size: 12, weight: .medium))
+                        .foregroundColor(.white.opacity(0.6))
                 }
-                .padding(16)
-                
-                Divider().background(Color.white.opacity(0.1))
-                
-                // Danh sách tập - 2 cột
-                ScrollView(showsIndicators: false) {
-    LazyVGrid(columns: columns, spacing: 8) {
-                        if let detail = vm.seasonDetails[season] {
-                            ForEach(detail.episodes) { ep in
-                                Button {
-                                    presentPlayer(episode: ep.episodeNumber)
-                                } label: {
-                                    VStack(alignment: .leading, spacing: 4) {
-                                        HStack {
-                                            Text("Tập \(ep.episodeNumber)")
-                                                .font(.system(size: 12, weight: .semibold))
-                                                .foregroundColor(.white)
-                                                .lineLimit(1)
-                                            Spacer()
-                                            Image(systemName: "play.circle")
-                                                .font(.system(size: 14))
-                                                .foregroundColor(.white.opacity(0.5))
-                                        }
-                                        
-                                        if !ep.name.isEmpty {
-                                            Text(ep.name)
-                                                .font(.system(size: 9))
-                                                .foregroundColor(.gray)
-                                                .lineLimit(1)
-                                        }
-                                        
-                                        if let runtime = ep.runtime {
-                                            Text("\(runtime) phút")
-                                                .font(.system(size: 8))
-                                                .foregroundColor(.gray)
-                                        }
-                                    }
-                                    .padding(10)
-                                    .frame(maxWidth: .infinity, alignment: .leading)
-                                    .background(
-                                        RoundedRectangle(cornerRadius: 10)
-                                            .fill(.ultraThinMaterial.opacity(0.5))
-                                            .overlay(RoundedRectangle(cornerRadius: 10).stroke(.white.opacity(0.12), lineWidth: 0.3))
-                                    )
-                                }
-                            }
-                        } else {
-                            ProgressView().tint(.white).padding()
-                        }
-                    }
-                    .padding(16)
+                Spacer()
+                Button {
+                    onDismiss()
+                } label: {
+                    Image(systemName: "xmark.circle.fill")
+                        .font(.system(size: 22))
+                        .foregroundColor(.white.opacity(0.6))
                 }
             }
+            .padding(16)
+            
+            Divider().background(Color.white.opacity(0.1))
+            
+            // Danh sách tập - 2 cột
+            ScrollView(showsIndicators: false) {
+                LazyVGrid(columns: columns, spacing: 8) {
+                    if let detail = vm.seasonDetails[season] {
+                        ForEach(detail.episodes) { ep in
+                            Button {
+                                presentPlayer(episode: ep.episodeNumber)
+                            } label: {
+                                VStack(alignment: .leading, spacing: 4) {
+                                    HStack {
+                                        Text("Tập \(ep.episodeNumber)")
+                                            .font(.system(size: 12, weight: .semibold))
+                                            .foregroundColor(.white)
+                                            .lineLimit(1)
+                                        Spacer()
+                                        Image(systemName: "play.circle")
+                                            .font(.system(size: 14))
+                                            .foregroundColor(.white.opacity(0.5))
+                                    }
+                                    
+                                    if !ep.name.isEmpty {
+                                        Text(ep.name)
+                                            .font(.system(size: 9))
+                                            .foregroundColor(.gray)
+                                            .lineLimit(1)
+                                    }
+                                    
+                                    if let runtime = ep.runtime {
+                                        Text("\(runtime) phút")
+                                            .font(.system(size: 8))
+                                            .foregroundColor(.gray)
+                                    }
+                                }
+                                .padding(10)
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                                .background(
+                                    RoundedRectangle(cornerRadius: 10)
+                                        .fill(.ultraThinMaterial.opacity(0.5))
+                                        .overlay(RoundedRectangle(cornerRadius: 10).stroke(.white.opacity(0.12), lineWidth: 0.3))
+                                )
+                            }
+                        }
+                    } else {
+                        ProgressView().tint(.white).padding()
+                    }
+                }
+                .padding(16)
+            }
+        }
         .background(Color(white: 0.08))
         .task {
             await vm.loadSeasonDetail(tvId: movie.id, seasonNumber: season)
         }
     }
+
     func presentPlayer(episode: Int) {
         guard let topVC = UIApplication.topViewController() else { return }
         let moviePlayer = MoviePlayerView(
