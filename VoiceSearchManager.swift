@@ -7,13 +7,13 @@ class VoiceSearchManager: ObservableObject {
     @Published var transcript = ""
     @Published var audioLevel: CGFloat = 0
     @Published var isRecording = false
-    
+
     private var audioEngine: AVAudioEngine?
     private var recognitionRequest: SFSpeechAudioBufferRecognitionRequest?
     private var recognitionTask: SFSpeechRecognitionTask?
     private var speechRecognizer: SFSpeechRecognizer?
     private var silenceTimer: Timer?
-    
+
     func start() {
         SFSpeechRecognizer.requestAuthorization { status in
             guard status == .authorized else { return }
@@ -25,39 +25,39 @@ class VoiceSearchManager: ObservableObject {
             }
         }
     }
-    
+
     private func beginRecording() {
         stop()
         transcript = ""
         audioLevel = 0
-        
+
         speechRecognizer = SFSpeechRecognizer(locale: Locale(identifier: "vi-VN"))
         guard let recognizer = speechRecognizer, recognizer.isAvailable else { return }
-        
+
         let engine = AVAudioEngine()
         audioEngine = engine
-        
+
         let request = SFSpeechAudioBufferRecognitionRequest()
         request.shouldReportPartialResults = true
         recognitionRequest = request
-        
+
         do {
             let session = AVAudioSession.sharedInstance()
             try session.setCategory(.playAndRecord, mode: .measurement, options: [.duckOthers, .defaultToSpeaker, .mixWithOthers])
             try session.setActive(true, options: .notifyOthersOnDeactivation)
-            
+
             let inputNode = engine.inputNode
             let format = inputNode.outputFormat(forBus: 0)
-            
+
             inputNode.installTap(onBus: 0, bufferSize: 1024, format: format) { [weak self] buffer, _ in
                 self?.recognitionRequest?.append(buffer)
                 self?.updateAudioLevel(buffer: buffer)
             }
-            
+
             engine.prepare()
             try engine.start()
             isRecording = true
-            
+
             recognitionTask = recognizer.recognitionTask(with: request) { [weak self] result, error in
                 guard let self = self else { return }
                 if let result = result {
@@ -75,14 +75,14 @@ class VoiceSearchManager: ObservableObject {
                     }
                 }
             }
-            
+
             resetSilenceTimer()
         } catch {
             print("Voice error: \(error)")
             stop()
         }
     }
-    
+
     private func updateAudioLevel(buffer: AVAudioPCMBuffer) {
         guard let channelData = buffer.floatChannelData?[0] else { return }
         let frames = Int(buffer.frameLength)
@@ -98,7 +98,7 @@ class VoiceSearchManager: ObservableObject {
             }
         }
     }
-    
+
     private func resetSilenceTimer() {
         silenceTimer?.invalidate()
         silenceTimer = Timer.scheduledTimer(withTimeInterval: 1.5, repeats: false) { [weak self] _ in
@@ -108,22 +108,22 @@ class VoiceSearchManager: ObservableObject {
             }
         }
     }
-    
+
     private var onComplete: ((String) -> Void)?
-    
+
     func setOnComplete(_ handler: @escaping (String) -> Void) {
         onComplete = handler
     }
-    
+
     private func finish(with text: String) {
         let finalText = text
         let handler = onComplete
         stop()
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) {
+        DispatchQueue.main.async {
             handler?(finalText)
         }
     }
-    
+
     func stop() {
         silenceTimer?.invalidate()
         silenceTimer = nil
