@@ -63,13 +63,7 @@ struct MovieDetailView: View {
                 .ignoresSafeArea(edges: .top)
             }
             .navigationBarBackButtonHidden(true)
-            .gesture(
-                DragGesture(minimumDistance: 20).onEnded { value in
-                    if value.translation.width > 100 {
-                        dismiss()
-                    }
-                }
-            )
+            
             .onAppear {
                 NotificationCenter.default.post(name: NSNotification.Name("HideTabBar"), object: nil)
             }
