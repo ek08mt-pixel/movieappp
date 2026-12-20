@@ -21,14 +21,14 @@ struct SearchView: View {
     @State private var totalPages = 5
     @StateObject private var voice = VoiceSearchManager()
     @State private var showVoice = false
-    
+
     enum SearchMode: String, CaseIterable { case movies = "Phim", actors = "Diễn viên" }
-    
+
     var onSelectMovie: ((Movie) -> Void)?
-    
+
     private let columns = [GridItem(.flexible(), spacing: 15), GridItem(.flexible(), spacing: 15), GridItem(.flexible(), spacing: 15)]
     private let actorColumns = [GridItem(.flexible(), spacing: 12), GridItem(.flexible(), spacing: 12), GridItem(.flexible(), spacing: 12)]
-    
+
     var body: some View {
         NavigationStack {
             ZStack(alignment: .topLeading) {
@@ -38,10 +38,10 @@ struct SearchView: View {
                 }
                 .ignoresSafeArea()
                 .onTapGesture { focused = false }
-                
+
                 VStack(spacing: 0) {
                     searchHeader
-                    
+
                     if !vm.query.isEmpty && searchMode == .movies {
                         movieSearchResults
                     } else if !vm.query.isEmpty && searchMode == .actors {
@@ -50,7 +50,7 @@ struct SearchView: View {
                         emptyQueryContent
                     }
                 }
-                
+
                 if showVoice {
                     VoiceSearchOverlay(
                         text: voice.transcript,
@@ -58,8 +58,7 @@ struct SearchView: View {
                         onCancel: {
                             voice.stop()
                             showVoice = false
-                        },
-                        onComplete: { _ in } // Để rỗng, xử lý ở dưới
+                        }
                     )
                     .transition(.opacity)
                     .zIndex(100)
@@ -73,11 +72,17 @@ struct SearchView: View {
         }
         .onAppear {
             voice.setOnComplete { text in
+                print("VOICE onComplete text='\(text)'")
                 showVoice = false
-                vm.query = text
-                // Đợi 0.5 giây cho thanh search cập nhật xong chữ
-                DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) {
-                    Task { await performSearch() }
+                let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+                guard !trimmed.isEmpty else {
+                    print("VOICE empty, abort search")
+                    return
+                }
+                vm.query = trimmed
+                Task {
+                    await performSearch()
+                    print("VOICE after search: query='\(vm.query)' results=\(vm.results.count)")
                 }
             }
             Task {
@@ -92,7 +97,7 @@ struct SearchView: View {
             }
         }
     }
-    
+
     // MARK: - Subviews
     var searchHeader: some View {
         VStack(spacing: 8) {
@@ -120,7 +125,7 @@ struct SearchView: View {
             .background(RoundedRectangle(cornerRadius: 20).fill(.ultraThinMaterial.opacity(0.7)))
             .overlay(RoundedRectangle(cornerRadius: 20).stroke(.white.opacity(0.2), lineWidth: 1))
             .onTapGesture { focused = true }
-            
+
             Picker("", selection: $searchMode) {
                 ForEach(SearchMode.allCases, id: \.self) { mode in Text(mode.rawValue).tag(mode) }
             }
@@ -134,7 +139,7 @@ struct SearchView: View {
         }
         .padding(.horizontal).padding(.top, 54)
     }
-    
+
     var movieSearchResults: some View {
         Group {
             if vm.results.isEmpty {
@@ -157,7 +162,7 @@ struct SearchView: View {
             }
         }
     }
-    
+
     var actorSearchResults: some View {
         Group {
             if actors.isEmpty {
@@ -185,7 +190,7 @@ struct SearchView: View {
             }
         }
     }
-    
+
     var emptyQueryContent: some View {
         ScrollView {
             if searchMode == .movies {
@@ -197,13 +202,13 @@ struct SearchView: View {
             }
         }
     }
-    
+
     var recommendationSection: some View {
         Group {
             if let movie = recommendedMovie, !focused {
                 VStack(alignment: .leading, spacing: 12) {
                     Text("Emmew Recommended").font(.system(size: 13, weight: .bold)).foregroundColor(.white.opacity(0.6))
-                    
+
                     if !showFullRecommend {
                         VStack(alignment: .leading, spacing: 8) {
                             Text("Bí quyết chọn phim hay mỗi ngày cho bạn ✨").font(.system(size: 14, weight: .medium)).foregroundColor(.white.opacity(0.8))
@@ -252,7 +257,7 @@ struct SearchView: View {
             }
         }
     }
-    
+
     var recentSearchesSection: some View {
         VStack(alignment: .leading, spacing: 8) {
             HStack {
@@ -263,7 +268,7 @@ struct SearchView: View {
                     saveRecent()
                 }.font(.system(size: 11)).foregroundColor(.white.opacity(0.5))
             }.padding(.horizontal, 16)
-            
+
             FlowLayout(spacing: 8) {
                 ForEach(recentSearches, id: \.self) { term in
                     HStack(spacing: 6) {
@@ -281,7 +286,7 @@ struct SearchView: View {
             }.padding(.horizontal, 16)
         }.padding(.top, 16)
     }
-    
+
     var hotHitsSection: some View {
         VStack(alignment: .leading, spacing: 12) {
             Text("Hot hit dạo này").font(.system(size: 15, weight: .bold)).foregroundColor(.white).padding(.horizontal, 16)
@@ -293,7 +298,7 @@ struct SearchView: View {
                     }
                 }
             }.padding(.horizontal, 16)
-            
+
             HStack(spacing: 16) {
                 Button {
                     if currentPage > 1 { currentPage -= 1; Task { await loadHotMovies() } }
@@ -313,7 +318,7 @@ struct SearchView: View {
             }.frame(maxWidth: .infinity).padding(.vertical, 16)
         }.padding(.top, 20)
     }
-    
+
     var trendingActorsSection: some View {
         VStack(alignment: .leading, spacing: 12) {
             Text("Diễn viên hot").font(.system(size: 15, weight: .bold)).foregroundColor(.white).padding(.horizontal, 16)
@@ -333,7 +338,7 @@ struct SearchView: View {
             }.padding(.horizontal, 16).padding(.bottom, 100)
         }.padding(.top, 20)
     }
-    
+
     // MARK: - Functions
     func saveSearch(_ term: String) {
         guard !term.trimmingCharacters(in: .whitespaces).isEmpty else { return }
@@ -342,15 +347,15 @@ struct SearchView: View {
         if recentSearches.count > 10 { recentSearches = Array(recentSearches.prefix(10)) }
         saveRecent()
     }
-    
+
     func saveRecent() { UserDefaults.standard.set(recentSearches, forKey: "recentSearches") }
-    
+
     func loadRecommended() async {
         guard let movie = recommendedMovie else { return }
         let similar = (try? await APIService.shared.similar(movieId: movie.id, mediaType: movie.mediaType)) ?? []
         await MainActor.run { recommendedMovies = similar }
     }
-    
+
     func loadAnotherRecommend() async {
         let allMovies = vm.results.isEmpty ? vm.trending : vm.results
         guard !allMovies.isEmpty else { return }
@@ -360,7 +365,7 @@ struct SearchView: View {
             await loadRecommended()
         }
     }
-    
+
     func loadHotMovies() async {
         let urlString = "https://api.themoviedb.org/3/discover/movie?api_key=b6be36c1c5788565fec6a24811e7cc9b&language=vi-VN&sort_by=popularity.desc&vote_count.gte=100&page=\(currentPage)"
         guard let url = URL(string: urlString) else { return }
@@ -382,7 +387,7 @@ struct SearchView: View {
             }
         } catch { print("Hot movies error: \(error)") }
     }
-    
+
     func loadTrendingActors() async {
         let urlString = "https://api.themoviedb.org/3/movie/popular?api_key=b6be36c1c5788565fec6a24811e7cc9b&language=vi-VN&page=1"
         guard let url = URL(string: urlString) else { return }
@@ -393,7 +398,7 @@ struct SearchView: View {
             let response = try JSONDecoder().decode(MovieResponse.self, from: data)
             var actorIds: Set<Int> = []
             var actorsList: [Actor] = []
-            
+
             for movie in response.results.prefix(5) {
                 let creditsURL = "https://api.themoviedb.org/3/movie/\(movie.id)/credits?api_key=b6be36c1c5788565fec6a24811e7cc9b&language=vi-VN"
                 guard let creditsUrl = URL(string: creditsURL) else { continue }
@@ -413,8 +418,9 @@ struct SearchView: View {
             await MainActor.run { trendingActors = actorsList }
         } catch { print("Trending actors error: \(error)") }
     }
-    
+
     func performSearch() async {
+        print("performSearch: mode=\(searchMode) query='\(vm.query)'")
         if searchMode == .movies {
             await vm.search()
         } else {
@@ -439,7 +445,7 @@ struct SearchView: View {
 struct MovieCardView: View {
     let movie: Movie
     let action: () -> Void
-    
+
     var body: some View {
         Button(action: action) {
             VStack(spacing: 6) {
@@ -468,7 +474,7 @@ struct EmmewChatView: View {
     @State private var selectedMovie: Movie?
     @Environment(\.dismiss) var dismiss
     @FocusState private var chatFocused: Bool
-    
+
     var body: some View {
         NavigationStack {
             ZStack {
@@ -484,7 +490,7 @@ struct EmmewChatView: View {
                                         .padding(12)
                                         .background(messages[index].isUser ? .white : Color.white.opacity(0.08))
                                         .clipShape(RoundedRectangle(cornerRadius: 14))
-                                    
+
                                     if !messages[index].movies.isEmpty {
                                         VStack(spacing: 8) {
                                             ForEach(messages[index].movies.prefix(10)) { movie in
@@ -496,7 +502,7 @@ struct EmmewChatView: View {
                                                             .aspectRatio(2/3, contentMode: .fill)
                                                             .frame(width: 50, height: 75)
                                                             .clipShape(RoundedRectangle(cornerRadius: 8))
-                                                        
+
                                                         VStack(alignment: .leading, spacing: 4) {
                                                             Text(movie.title).font(.system(size: 13, weight: .medium)).foregroundColor(.white).lineLimit(2).multilineTextAlignment(.leading)
                                                             HStack(spacing: 4) {
@@ -517,7 +523,7 @@ struct EmmewChatView: View {
                                     }
                                 }
                             }
-                            
+
                             if isThinking {
                                 HStack(spacing: 4) {
                                     Circle().fill(.gray).frame(width: 6, height: 6)
@@ -527,7 +533,7 @@ struct EmmewChatView: View {
                             }
                         }.padding()
                     }
-                    
+
                     HStack(spacing: 8) {
                         TextField("Hỏi Emmew...", text: $input)
                             .textFieldStyle(.plain)
@@ -549,7 +555,7 @@ struct EmmewChatView: View {
             .fullScreenCover(item: $selectedMovie) { movie in MovieDetailView(movie: movie) }
         }
     }
-    
+
     func sendMessage() {
         guard !input.isEmpty else { return }
         let question = input
@@ -557,7 +563,7 @@ struct EmmewChatView: View {
         messages.append((text: question, movies: [], isUser: true))
         isThinking = true
         chatFocused = false
-        
+
         Task {
             let aiResponse = await GeminiAPI.chat(question) ?? "Xin lỗi, Emmew chưa hiểu câu hỏi. Bạn thử hỏi lại nhé."
             let lowercased = question.lowercased()
@@ -570,7 +576,7 @@ struct EmmewChatView: View {
             else if lowercased.contains("hoạt hình") || lowercased.contains("anime") { movieId = 129 }
             else if lowercased.contains("viễn tưởng") || lowercased.contains("sci-fi") { movieId = 157336 }
             else { movieId = 162 }
-            
+
             let similar = (try? await APIService.shared.similar(movieId: movieId, mediaType: mediaType)) ?? movies
             await MainActor.run {
                 messages.append((text: aiResponse, movies: similar, isUser: false))
@@ -587,7 +593,7 @@ struct GeminiAPI {
         if let data = Data(base64Encoded: encodedKey), let key = String(data: data, encoding: .utf8) { return key }
         return ""
     }
-    
+
     static func chat(_ message: String, context: String = "") async -> String? {
         let urlString = "https://generativelanguage.googleapis.com/v1beta/models/gemini-1.5-flash:generateContent?key=\(apiKey)"
         guard let url = URL(string: urlString) else { return nil }
