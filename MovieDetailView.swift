@@ -76,6 +76,47 @@ struct MovieDetailView: View {
             .task {
                 await vm.load(movieId: movie.id, mediaType: movie.mediaType ?? "tv")
                 await vm.loadServers(movieId: movie.id, mediaType: movie.mediaType ?? "tv", title: movie.title)
+                if MappingCache.getDirectSlug(tmdbID: movie.id,     var body: some View {
+        if useNewTheme {
+            NewThemeDetailView(movie: movie, vm: MovieDetailViewModel())
+                .environmentObject(appState)
+        } else {
+            ZStack {
+                backgroundLayer
+                ScrollView {
+                    VStack(spacing: 0) {
+                        headerSection
+                        VStack(alignment: .leading, spacing: 16) {
+                            newEpisodeBadgeSection
+                            posterAndInfoSection
+                            serverListSection
+                            sourceButtonsSection
+                            actionButtonsSection
+                            collectionSection
+                            latestEpisodeSection
+                            seasonsSection
+                            actorsSection
+                            similarSection
+                        }
+                        .padding(.horizontal, 20)
+                        Spacer().frame(height: 100)
+                    }
+                }
+                .ignoresSafeArea(edges: .top)
+            }
+            .navigationBarBackButtonHidden(true)
+            .onAppear {
+                NotificationCenter.default.post(name: NSNotification.Name("HideTabBar"), object: nil)
+            }
+            .onDisappear {
+                if !useNewTheme {
+                    NotificationCenter.default.post(name: NSNotification.Name("ShowTabBar"), object: nil)
+                }
+            }
+            .toolbar(.hidden, for: .tabBar)
+            .task {
+                await vm.load(movieId: movie.id, mediaType: movie.mediaType ?? "tv")
+                await vm.loadServers(movieId: movie.id, mediaType: movie.mediaType ?? "tv", title: movie.title)
                 if MappingCache.getDirectSlug(tmdbID: movie.id, season: 1) == nil {
                     vm.autoFindSlug(tmdbID: movie.id, title: movie.title, year: movie.yearText, season: 1)
                 }
@@ -169,6 +210,43 @@ struct MovieDetailView: View {
         return genres.prefix(2).compactMap { genre in
             mapping[genre.name] ?? genre.name.replacingOccurrences(of: "Phim ", with: "")
         }.joined(separator: " • ")
+    }
+
+        @ViewBuilder
+    private var newEpisodeBadgeSection: some View {
+        if let newEp = appState.latestNewEpisode(movieId: movie.id), appState.hasNewEpisode(movieId: movie.id) {
+            Button {
+                appState.markBadgeSeen(movieId: movie.id)
+                playSeason = appState.watchProgressList.first(where: { $0.movieId == movie.id })?.season ?? 1
+                playEpisode = newEp
+                presentPlayer()
+            } label: {
+                HStack(spacing: 10) {
+                    Image(systemName: "bell.badge.fill")
+                        .font(.system(size: 18))
+                        .foregroundColor(.yellow)
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("Đã có tập mới")
+                            .font(.system(size: 14, weight: .bold))
+                            .foregroundColor(.white)
+                        Text("Tập \(newEp) vừa ra mắt — xem ngay")
+                            .font(.system(size: 11))
+                            .foregroundColor(.white.opacity(0.7))
+                    }
+                    Spacer()
+                    Image(systemName: "play.circle.fill")
+                        .font(.system(size: 26))
+                        .foregroundColor(.yellow)
+                }
+                .padding(12)
+                .background(
+                    RoundedRectangle(cornerRadius: 12)
+                        .fill(Color.yellow.opacity(0.15))
+                        .overlay(RoundedRectangle(cornerRadius: 12).stroke(.yellow.opacity(0.4), lineWidth: 0.5))
+                )
+            }
+            .padding(.horizontal, 4)
+        }
     }
 
     @ViewBuilder
