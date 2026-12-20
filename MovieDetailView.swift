@@ -1,7 +1,3 @@
-import SwiftUI
-import WebKit
-import UIKit
-
 struct MovieDetailView: View {
     let movie: Movie
     var showBooking: Bool = false
@@ -23,525 +19,600 @@ struct MovieDetailView: View {
     @State private var searchedEpisode: Int? = nil
     @State private var searchText = ""
     @State private var useNewTheme = false
-    
+
     var releaseDateText: String { movie.releaseDate ?? movie.yearText }
-    
+
     var playerMediaType: String? {
         if let mt = movie.mediaType { return mt }
         if playSeason != nil || playEpisode != nil { return "tv" }
         return nil
     }
-    
+
     var isWatched: (Int, Int) -> Bool {
         { season, episode in
             appState.watchProgressList.contains { $0.movieId == movie.id && $0.season == season && $0.episode == episode && $0.currentTime > 0 }
         }
     }
-    
-    var body: some View {
-    if useNewTheme {
-        NewThemeDetailView(movie: movie, vm: MovieDetailViewModel())
-    .environmentObject(appState)
-    } else {
-        ZStack {
-            Color.black.ignoresSafeArea()
-            GeometryReader { geo in
-                CachedAsyncImage(url: movie.backdropURL, size: .backdrop)
-                    .aspectRatio(contentMode: .fill)
-                    .frame(width: geo.size.width, height: geo.size.height + 100)
-                    .blur(radius: 60)
-                    .overlay(Color.black.opacity(0.55))
-                    .ignoresSafeArea()
-            }
-            ScrollView {
-                VStack(spacing: 0) {
-                    ZStack(alignment: .topLeading) {
-                        CachedAsyncImage(url: movie.backdropURL, size: .backdrop)
-                            .aspectRatio(16/9, contentMode: .fill)
-                            .frame(width: UIScreen.main.bounds.width, height: 320)
-                            .clipped()
-                            .overlay(LinearGradient(colors: [.clear, .clear, Color.black.opacity(0.8)], startPoint: .top, endPoint: .bottom))
-                        Button {
-                            dismiss()
-                        } label: {
-                            Image(systemName: "chevron.left")
-                                .font(.system(size: 24, weight: .bold))
-                                .foregroundColor(.white)
-                                .padding(14)
-                                .background(Circle().fill(.ultraThinMaterial.opacity(0.3)).overlay(Circle().stroke(Color.white.opacity(0.2), lineWidth: 0.5)))
-                        }
-                        .padding(.top, 54).padding(.leading, 20)
-                        
-                        HStack {
-    Spacer()
-    Button {
-        useNewTheme = true
-    } label: {
-        Image(systemName: "circle.grid.2x2")
-            .font(.system(size: 14, weight: .bold))
-            .foregroundColor(.white)
-            .padding(10)
-            .background(Circle().fill(.ultraThinMaterial.opacity(0.3)))
-    }
-}
-.padding(.top, 54)
-.padding(.trailing, 20)
-                        VStack {
-                            Spacer()
-                            HStack(spacing: 8) {
-                                if let r = vm.detail?.runtime, r > 0 {
-                                    Text("\(r)m").font(.system(size: 11)).foregroundColor(.white.opacity(0.7))
-                                }
-                                if let g = vm.detail?.genres, !g.isEmpty {
-                                    Text(g.prefix(2).compactMap { genre in
-                                        let mapping: [String: String] = [
-                                            "Phim Hành Động": "Action", "Phim Phiêu Lưu": "Adventure", "Phim Hoạt Hình": "Animation",
-                                            "Phim Hài": "Comedy", "Phim Hình Sự": "Crime", "Phim Tài Liệu": "Documentary",
-                                            "Phim Chính Kịch": "Drama", "Phim Gia Đình": "Family", "Phim Giả Tượng": "Fantasy",
-                                            "Phim Lịch Sử": "History", "Phim Kinh Dị": "Horror", "Phim Nhạc": "Music",
-                                            "Phim Bí Ẩn": "Mystery", "Phim Lãng Mạn": "Romance", "Phim Khoa Học Viễn Tưởng": "Sci-Fi",
-                                            "Phim TV": "TV Movie", "Phim Gây Cấn": "Thriller", "Phim Chiến Tranh": "War",
-                                            "Phim Miền Tây": "Western"
-                                        ]
-                                        return mapping[genre.name] ?? genre.name.replacingOccurrences(of: "Phim ", with: "")
-                                    }.joined(separator: " • "))
-                                    .font(.system(size: 11)).foregroundColor(.white.opacity(0.7))
-                                }
-                            }
-                            .padding(.bottom, 16).padding(.trailing, 20)
-                            .frame(maxWidth: .infinity, alignment: .trailing)
-                        }
-                    }
-                    
-        
-                        HStack(alignment: .top, spacing: 14) {
-                            ZStack(alignment: .bottom) {
-                                CachedAsyncImage(url: movie.posterURL, size: .detail)
-                                    .aspectRatio(2/3, contentMode: .fill)
-                                    .frame(width: 100, height: 150)
-                                    .clipShape(RoundedRectangle(cornerRadius: 10))
-                                    .shadow(color: .black.opacity(0.6), radius: 8)
-                                
-                                if let quality = getBestQuality() {
-                                    Text(quality)
-                                        .font(.system(size: 9, weight: .bold))
-                                        .foregroundColor(.white)
-                                        .padding(.horizontal, 8)
-                                        .padding(.vertical, 3)
-                                        .background(Capsule().fill(.ultraThinMaterial.opacity(0.8)))
-                                        .overlay(Capsule().stroke(.white.opacity(0.3), lineWidth: 0.5))
-                                        .padding(.bottom, 6)
-                                }
-                            }
-                            .offset(y: -45)
-                            
-                            VStack(alignment: .leading, spacing: 6) {
-                                Spacer().frame(height: 8)
-                                Text(movie.title).font(.system(size: 22, weight: .bold)).foregroundColor(.white)
-                                
-                                HStack(spacing: 6) {
-                                    if let tmdb = ratings.tmdb {
-                                        HStack(spacing: 3) {
-                                            Image(systemName: "star.fill").font(.system(size: 10)).foregroundColor(.yellow)
-                                            Text(tmdb).font(.system(size: 12, weight: .semibold)).foregroundColor(.white)
-                                        }
-                                        Text("•").foregroundColor(.gray)
-                                    }
-                                    Text(releaseDateText).foregroundColor(.gray).font(.caption)
-                                    Text("•").foregroundColor(.gray)
-                                    Text(vm.detail?.productionCompanies?.first?.name ?? "N/A").foregroundColor(.gray).font(.caption)
-                                }
-                                
-                                Button {
-                                    showFullOverview.toggle()
-                                } label: {
-                                    Text(movie.overview.isEmpty ? "Chưa có mô tả." : movie.overview)
-                                        .font(.system(size: 13)).foregroundColor(.gray)
-                                        .lineLimit(showFullOverview ? nil : 4).multilineTextAlignment(.leading)
-                                }
-                            }
-                        }
-                        
-                        if !vm.serverList.isEmpty {
-                            HStack(spacing: 6) {
-                                ForEach(vm.serverList.prefix(3), id: \.name) { server in
-                                    Text(server.name)
-                                        .font(.system(size: 9, weight: .medium))
-                                        .foregroundColor(.white.opacity(0.6))
-                                        .padding(.horizontal, 8)
-                                        .padding(.vertical, 3)
-                                        .background(Capsule().fill(.white.opacity(0.08)))
-                                        .overlay(Capsule().stroke(.white.opacity(0.1), lineWidth: 0.5))
-                                }
-                            }
-                            .frame(maxWidth: .infinity, alignment: .center)
-                        }
-                        
-                        HStack(spacing: 8) {
-    ForEach(["Emew 1", "Emew 2", "Emew 3", "Emew 4"], id: \.self) { source in
-        Button {
-            selectedSource = source
-            // Chỉ load seasons nếu chưa có
-            if vm.seasons.isEmpty {
-                Task {
-                    await vm.load(movieId: movie.id, mediaType: movie.mediaType ?? "tv")
-                }
-            }
-        } label: {
-                                    Text(source).font(.system(size: 10, weight: .medium))
-                                        .foregroundColor(selectedSource == source ? .white : .white.opacity(0.5))
-                                        .padding(.horizontal, 10).padding(.vertical, 5)
-                                        .background(Capsule().fill(selectedSource == source ? .white.opacity(0.2) : .white.opacity(0.05)))
-                                }
-                            }
-                        }
-                        .frame(maxWidth: .infinity, alignment: .center)
-                        
-                        HStack(spacing: 10) {
-                            Button(action: handlePlayButton) {
-                                Label("Xem", systemImage: "play.fill")
-                                    .frame(maxWidth: .infinity).padding(.vertical, 10)
-                                    .background(.ultraThinMaterial)
-                                    .overlay(RoundedRectangle(cornerRadius: 20).stroke(Color.white.opacity(0.15), lineWidth: 0.5))
-                                    .clipShape(Capsule()).foregroundColor(.white).font(.system(size: 12, weight: .semibold))
-                            }
-                            Button {
-                                if appState.favorites.contains(where: { $0.id == movie.id }) {
-                                    appState.favorites.removeAll { $0.id == movie.id }
-                                    appState.save()
-                                } else {
-                                    showSavePopup = true
-                                }
-                            } label: {
-                                Label(appState.favorites.contains(where: { $0.id == movie.id }) ? "Đã lưu" : "Lưu",
-                                      systemImage: appState.favorites.contains(where: { $0.id == movie.id }) ? "checkmark" : "bookmark.fill")
-                                    .frame(maxWidth: .infinity).padding(.vertical, 10)
-                                    .background(.ultraThinMaterial)
-                                    .overlay(RoundedRectangle(cornerRadius: 20).stroke(Color.white.opacity(0.15), lineWidth: 0.5))
-                                    .clipShape(Capsule()).foregroundColor(.white).font(.system(size: 12, weight: .semibold))
-                            }
-                        }
-                        
-                        if !vm.collectionMovies.isEmpty {
-                            VStack(alignment: .leading, spacing: 10) {
-                                Text("Cùng series").font(.title3).fontWeight(.bold).foregroundColor(.white)
-                                ScrollView(.horizontal, showsIndicators: false) {
-                                    HStack(spacing: 12) {
-                                        ForEach(vm.collectionMovies.filter { $0.id != movie.id }) { part in
-                                            NavigationLink(destination: MovieDetailView(movie: part)) {
-                                                VStack(spacing: 6) {
-                                                    CachedAsyncImage(url: part.posterURL)
-                                                        .aspectRatio(2/3, contentMode: .fill).frame(width: 100, height: 150).clipShape(RoundedRectangle(cornerRadius: 10))
-                                                    Text(part.title).font(.system(size: 10)).foregroundColor(.white).lineLimit(2).frame(width: 100)
-                                                }
-                                            }
-                                        }
-                                    }
-                                }
-                            }
-                        }
-                        
-                        if let latestEp = appState.watchProgressList.first(where: { $0.movieId == movie.id })?.lastKnownEpisode {
-    Button {
-        playSeason = 1
-        playEpisode = latestEp
-        presentPlayer()
-    } label: {
-        HStack {
-            VStack(alignment: .leading, spacing: 4) {
-                Text("TẬP MỚI NHẤT")
-                    .font(.system(size: 10, weight: .bold))
-                    .foregroundColor(.white.opacity(0.6))
-                Text("Đã có tập \(latestEp), xem ngay")
-                    .font(.system(size: 14, weight: .semibold))
-                    .foregroundColor(.white)
-            }
-            Spacer()
-            Image(systemName: "play.fill")
-                .foregroundColor(.white)
-        }
-        .padding(12)
-        .background(.ultraThinMaterial)
-        .clipShape(RoundedRectangle(cornerRadius: 12))
-        .overlay(RoundedRectangle(cornerRadius: 12).stroke(.white.opacity(0.1), lineWidth: 0.5))
-    }
-    .padding(.bottom, 10)
-}
 
-// Vị trí dán là ở đây nè: Ngay TRÊN dòng if !vm.seasons.isEmpty này
-if !vm.seasons.isEmpty {
-    VStack(alignment: .leading, spacing: 12) {
-        HStack(alignment: .center, spacing: 10) {
-            Text("Seasons & Episodes")
-                                        .font(.title3).fontWeight(.bold).foregroundColor(.white)
-                                    
-                                    Spacer()
-                                    
-                                    // Search box nhỏ ngang
-                                    HStack(spacing: 4) {
-                                        // Season picker tap - custom dropdown
-                                        Button {
-                                            withAnimation(.easeInOut(duration: 0.15)) {
-                                                showEpisodeSearch.toggle()
-                                            }
-                                        } label: {
-                                            HStack(spacing: 2) {
-                                                Text("S\(searchSeason)")
-                                                    .font(.system(size: 12, weight: .bold))
-                                                    .foregroundColor(.white)
-                                                Image(systemName: showEpisodeSearch ? "chevron.up" : "chevron.down")
-                                                    .font(.system(size: 8))
-                                                    .foregroundColor(.white.opacity(0.5))
-                                            }
-                                            .frame(width: 40)
-                                        }
-                                        .overlay(alignment: .topLeading) {
-                                            if showEpisodeSearch {
-                                                VStack(spacing: 0) {
-                                                
-                                                    ForEach(vm.seasons) { season in
-                                                        Button {
-                                                            searchSeason = season.seasonNumber
-                                                            searchedEpisode = nil
-                                                            showEpisodeSearch = false
-                                                        } label: {
-                                                            Text(season.name)
-                                                                .font(.system(size: 12, weight: searchSeason == season.seasonNumber ? .bold : .regular))
-                                                                .foregroundColor(.white)
-                                                                .frame(maxWidth: .infinity, alignment: .leading)
-                                                                .padding(.horizontal, 10)
-                                                                .padding(.vertical, 7)
-                                                        }
-                                                    }
-                                                }
-                                                .frame(width: 120)
-                                                .background(RoundedRectangle(cornerRadius: 8).fill(.ultraThinMaterial.opacity(0.98)))
-                                                .overlay(RoundedRectangle(cornerRadius: 8).stroke(.white.opacity(0.15), lineWidth: 0.5))
-                                                .offset(y: -CGFloat(vm.seasons.count) * 32 - 8)
-                                                .zIndex(100)
-                                            }
-                                        }
-                                        
-                                        Divider()
-                                            .frame(height: 18)
-                                            .background(Color.white.opacity(0.2))
-                                        
-                                        TextField("Tập", text: $searchText)
-                                            .keyboardType(.numberPad)
-                                            .font(.system(size: 12, weight: .medium))
-                                            .foregroundColor(.white)
-                                            .multilineTextAlignment(.center)
-                                            .frame(width: 30)
-                                            .toolbar {
-                                                ToolbarItemGroup(placement: .keyboard) {
-                                                    Spacer()
-                                                    Button("OK") {
-                                                        if let ep = Int(searchText), ep > 0 {
-                                                            searchedEpisode = ep
-                                                        }
-                                                        UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
-                                                    }
-                                                    .font(.system(size: 14, weight: .bold))
-                                                    .foregroundColor(.white)
-                                                }
-                                            }
-                                            .onSubmit {
-                                                if let ep = Int(searchText), ep > 0 {
-                                                    searchedEpisode = ep
-                                                }
-                                            }
-                                        
-                                        Button {
-                                            if let ep = Int(searchText), ep > 0 {
-                                                searchedEpisode = ep
-                                            }
-                                            UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
-                                        } label: {
-                                            Image(systemName: "magnifyingglass")
-                                                .font(.system(size: 10, weight: .bold))
-                                                .foregroundColor(.white.opacity(0.5))
-                                        }
-                                    }
-                                    .padding(.horizontal, 8)
-                                    .padding(.vertical, 6)
-                                    .background(
-                                        RoundedRectangle(cornerRadius: 8)
-                                            .fill(.ultraThinMaterial.opacity(0.3))
-                                            .overlay(RoundedRectangle(cornerRadius: 8).stroke(.white.opacity(0.12), lineWidth: 0.5))
-                                    )
-                                    .zIndex(100)
-                                }
-                                
-                                if let searchedEp = searchedEpisode {
-                                    VStack(spacing: 0) {
-                                        Button {
-                                            let detail = vm.seasonDetails[searchSeason]
-                                            let episodes = detail?.episodes ?? []
-                                            if episodes.first(where: { $0.episodeNumber == searchedEp }) != nil {
-                                                playSeason = searchSeason
-                                                playEpisode = searchedEp
-                                                presentPlayer()
-                                            }
-                                        } label: {
-                                            HStack(spacing: 10) {
-                                                Text("Tập \(searchedEp)")
-                                                    .font(.system(size: 13, weight: isWatched(searchSeason, searchedEp) ? .bold : .regular))
-                                                    .foregroundColor(isWatched(searchSeason, searchedEp) ? .white : .white.opacity(0.6))
-                                                Spacer()
-                                                Image(systemName: "play.circle")
-                                                    .font(.system(size: 18))
-                                                    .foregroundColor(isWatched(searchSeason, searchedEp) ? .white.opacity(0.8) : .white.opacity(0.5))
-                                            }
-                                            .padding(.vertical, 10)
-                                            .padding(.horizontal, 12)
-                                            .background(
-                                                RoundedRectangle(cornerRadius: 8)
-                                                    .fill(isWatched(searchSeason, searchedEp) ? .white.opacity(0.12) : .white.opacity(0.05))
-                                            )
-                                        }
-                                    }
-                                    .padding(.top, 4)
-                                } else {
-                                    ForEach(vm.seasons) { season in
-                                        VStack(spacing: 0) {
-                                            Button {
-                                                withAnimation {
-                                                    expandedSeason = expandedSeason == season.seasonNumber ? nil : season.seasonNumber
-                                                    if expandedSeason == season.seasonNumber {
-                                                        Task { await vm.loadSeasonDetail(tvId: movie.id, seasonNumber: season.seasonNumber) }
-                                                    }
-                                                }
-                                            } label: {
-                                                HStack {
-                                                    if let url = season.posterURL {
-                                                        CachedAsyncImage(url: url).aspectRatio(2/3, contentMode: .fill).frame(width: 40, height: 60).clipShape(RoundedRectangle(cornerRadius: 6))
-                                                    } else {
-                                                        RoundedRectangle(cornerRadius: 6).fill(.ultraThinMaterial).frame(width: 40, height: 60)
-                                                    }
-                                                    VStack(alignment: .leading, spacing: 2) {
-                                                        Text(season.name).font(.system(size: 13, weight: .semibold)).foregroundColor(.white)
-                                                        Text("\(season.episodeCount) tập").font(.system(size: 11)).foregroundColor(.gray)
-                                                    }
-                                                    Spacer()
-                                                    Image(systemName: expandedSeason == season.seasonNumber ? "chevron.up" : "chevron.down").foregroundColor(.gray)
-                                                }.padding(.vertical, 8)
-                                            }
-                                            if expandedSeason == season.seasonNumber {
-    
-    if selectedSource == "Emew 1", let slug = MappingCache.getDirectSlug(tmdbID: movie.id, season: season.seasonNumber) {
-        if vm.sourceEpisodes.isEmpty {
-            ProgressView().tint(.white).padding().onAppear {
-                vm.loadSourceEpisodes(tmdbID: movie.id, season: season.seasonNumber, slug: slug)
-            }
+    var body: some View {
+        if useNewTheme {
+            NewThemeDetailView(movie: movie, vm: MovieDetailViewModel())
+                .environmentObject(appState)
         } else {
-            LazyVStack(spacing: 6) {
-                ForEach(vm.sourceEpisodes) { ep in
-                    Button {
-                        playSeason = season.seasonNumber; playEpisode = ep.episodeNumber
-                        presentPlayer(directURL: URL(string: ep.linkM3u8))
-                    } label: {
-                        episodeRowContent(season: season.seasonNumber, episode: ep.episodeNumber, name: ep.name)
-                    }
-                }
-            }
-        }
-    } else if let detail = vm.seasonDetails[season.seasonNumber] {
-        LazyVStack(spacing: 6) {
-            ForEach(detail.episodes) { ep in
-                Button {
-                    playSeason = ep.seasonNumber; playEpisode = ep.episodeNumber
-                    presentPlayer()
-                } label: {
-                    episodeRowContent(season: ep.seasonNumber, episode: ep.episodeNumber, name: ep.name, stillURL: ep.stillURL, runtime: ep.runtime)
-                }
-            }
-        }
-    } else {
-        ProgressView().tint(.white).padding()
-    }
-}
-                                        }
-                                    }
-                                }
-                            }
-                        }
-                        
-                        if !vm.actors.isEmpty {
-                            Text("Diễn viên").font(.system(size: 15, weight: .semibold)).foregroundColor(.white)
-                            ScrollView(.horizontal, showsIndicators: false) {
-                                HStack(spacing: 16) {
-                                    ForEach(vm.actors.prefix(15)) { a in
-                                        NavigationLink(destination: ActorDetailView(actor: a)) {
-                                            VStack(spacing: 4) {
-                                                CachedAsyncImage(url: a.profileURL).aspectRatio(contentMode: .fill).frame(width: 60, height: 60).clipShape(Circle())
-                                                Text(a.name).font(.system(size: 10)).foregroundColor(.white).lineLimit(1).frame(width: 70)
-                                                if let character = a.character, !character.isEmpty {
-                                                    Text(character).font(.system(size: 9)).foregroundColor(.gray).lineLimit(1).frame(width: 70)
-                                                }
-                                            }
-                                        }
-                                    }
-                                }
-                            }
-                        }
-                        
-                        if !vm.similar.isEmpty {
-                            Text("Phim tương tự").font(.system(size: 15, weight: .semibold)).foregroundColor(.white)
-                            ScrollView(.horizontal, showsIndicators: false) {
-                                HStack(spacing: 12) {
-                                    ForEach(vm.similar.prefix(12)) { m in
-                                        NavigationLink(destination: MovieDetailView(movie: m)) {
-                                            VStack(spacing: 6) {
-                                                CachedAsyncImage(url: m.posterURL).aspectRatio(2/3, contentMode: .fill).frame(width: 120, height: 180).clipShape(RoundedRectangle(cornerRadius: 10))
-                                                Text(m.title).font(.system(size: 11, weight: .medium)).foregroundColor(.white).lineLimit(2).frame(width: 120)
-                                            }
-                                        }
-                                    }
-                                }
-                            }
-                        }
+            ZStack {
+                backgroundLayer
+                ScrollView {
+                    VStack(spacing: 0) {
+                        headerSection
+                        posterAndInfoSection
+                        serverListSection
+                        sourceButtonsSection
+                        actionButtonsSection
+                        collectionSection
+                        latestEpisodeSection
+                        seasonsSection
+                        actorsSection
+                        similarSection
                     }
                     .padding(.horizontal, 20)
                     Spacer().frame(height: 100)
                 }
+                .ignoresSafeArea(edges: .top)
             }
-            .ignoresSafeArea(edges: .top)
-        }
-        .navigationBarBackButtonHidden(true)
-.gesture(
-    DragGesture(minimumDistance: 20).onEnded { value in
-        if value.translation.width > 100 {
-            dismiss()
-        }
-    }
-)
-        .onAppear {
-            NotificationCenter.default.post(name: NSNotification.Name("HideTabBar"), object: nil)
-        }
-        .onDisappear {
-    if !useNewTheme {
-        NotificationCenter.default.post(name: NSNotification.Name("ShowTabBar"), object: nil)
-    }
-    }
-        .toolbar(.hidden, for: .tabBar)
-        .task {
-    await vm.load(movieId: movie.id, mediaType: movie.mediaType ?? "tv")
-    await vm.loadServers(movieId: movie.id, mediaType: movie.mediaType ?? "tv", title: movie.title)
-    if MappingCache.getDirectSlug(tmdbID: movie.id, season: 1) == nil {
-        vm.autoFindSlug(tmdbID: movie.id, title: movie.title, year: movie.yearText, season: 1)
-    }
-    await fetchRatings()
-        }
-        .sheet(isPresented: $showImages) {
-            MovieImagesView(images: vm.images, title: movie.title)
-        }
-        .sheet(isPresented: $showSavePopup) {
-            SaveToListPopup(movie: movie)
-                .environmentObject(appState)
-                .presentationDetents([.medium])
-        }
+            .navigationBarBackButtonHidden(true)
+            .gesture(
+                DragGesture(minimumDistance: 20).onEnded { value in
+                    if value.translation.width > 100 {
+                        dismiss()
+                    }
+                }
+            )
+            .onAppear {
+                NotificationCenter.default.post(name: NSNotification.Name("HideTabBar"), object: nil)
+            }
+            .onDisappear {
+                if !useNewTheme {
+                    NotificationCenter.default.post(name: NSNotification.Name("ShowTabBar"), object: nil)
+                }
+            }
+            .toolbar(.hidden, for: .tabBar)
+            .task {
+                await vm.load(movieId: movie.id, mediaType: movie.mediaType ?? "tv")
+                await vm.loadServers(movieId: movie.id, mediaType: movie.mediaType ?? "tv", title: movie.title)
+                if MappingCache.getDirectSlug(tmdbID: movie.id, season: 1) == nil {
+                    vm.autoFindSlug(tmdbID: movie.id, title: movie.title, year: movie.yearText, season: 1)
+                }
+                await fetchRatings()
+            }
+            .sheet(isPresented: $showImages) {
+                MovieImagesView(images: vm.images, title: movie.title)
+            }
+            .sheet(isPresented: $showSavePopup) {
+                SaveToListPopup(movie: movie)
+                    .environmentObject(appState)
+                    .presentationDetents([.medium])
+            }
         }
     }
+
+    @ViewBuilder
+    private var backgroundLayer: some View {
+        Color.black.ignoresSafeArea()
+        GeometryReader { geo in
+            CachedAsyncImage(url: movie.backdropURL, size: .backdrop)
+                .aspectRatio(contentMode: .fill)
+                .frame(width: geo.size.width, height: geo.size.height + 100)
+                .blur(radius: 60)
+                .overlay(Color.black.opacity(0.55))
+                .ignoresSafeArea()
+        }
+    }
+
+    @ViewBuilder
+    private var headerSection: some View {
+        ZStack(alignment: .topLeading) {
+            CachedAsyncImage(url: movie.backdropURL, size: .backdrop)
+                .aspectRatio(16/9, contentMode: .fill)
+                .frame(width: UIScreen.main.bounds.width, height: 320)
+                .clipped()
+                .overlay(LinearGradient(colors: [.clear, .clear, Color.black.opacity(0.8)], startPoint: .top, endPoint: .bottom))
+            Button {
+                dismiss()
+            } label: {
+                Image(systemName: "chevron.left")
+                    .font(.system(size: 24, weight: .bold))
+                    .foregroundColor(.white)
+                    .padding(14)
+                    .background(Circle().fill(.ultraThinMaterial.opacity(0.3)).overlay(Circle().stroke(Color.white.opacity(0.2), lineWidth: 0.5)))
+            }
+            .padding(.top, 54).padding(.leading, 20)
+
+            HStack {
+                Spacer()
+                Button {
+                    useNewTheme = true
+                } label: {
+                    Image(systemName: "circle.grid.2x2")
+                        .font(.system(size: 14, weight: .bold))
+                        .foregroundColor(.white)
+                        .padding(10)
+                        .background(Circle().fill(.ultraThinMaterial.opacity(0.3)))
+                }
+            }
+            .padding(.top, 54)
+            .padding(.trailing, 20)
+
+            VStack {
+                Spacer()
+                HStack(spacing: 8) {
+                    if let r = vm.detail?.runtime, r > 0 {
+                        Text("\(r)m").font(.system(size: 11)).foregroundColor(.white.opacity(0.7))
+                    }
+                    if let g = vm.detail?.genres, !g.isEmpty {
+                        Text(genreText(g))
+                            .font(.system(size: 11)).foregroundColor(.white.opacity(0.7))
+                    }
+                }
+                .padding(.bottom, 16).padding(.trailing, 20)
+                .frame(maxWidth: .infinity, alignment: .trailing)
+            }
+        }
+    }
+
+    private func genreText(_ genres: [Genre]) -> String {
+        let mapping: [String: String] = [
+            "Phim Hành Động": "Action", "Phim Phiêu Lưu": "Adventure", "Phim Hoạt Hình": "Animation",
+            "Phim Hài": "Comedy", "Phim Hình Sự": "Crime", "Phim Tài Liệu": "Documentary",
+            "Phim Chính Kịch": "Drama", "Phim Gia Đình": "Family", "Phim Giả Tượng": "Fantasy",
+            "Phim Lịch Sử": "History", "Phim Kinh Dị": "Horror", "Phim Nhạc": "Music",
+            "Phim Bí Ẩn": "Mystery", "Phim Lãng Mạn": "Romance", "Phim Khoa Học Viễn Tưởng": "Sci-Fi",
+            "Phim TV": "TV Movie", "Phim Gây Cấn": "Thriller", "Phim Chiến Tranh": "War",
+            "Phim Miền Tây": "Western"
+        ]
+        return genres.prefix(2).compactMap { genre in
+            mapping[genre.name] ?? genre.name.replacingOccurrences(of: "Phim ", with: "")
+        }.joined(separator: " • ")
+    }
+
+    @ViewBuilder
+    private var posterAndInfoSection: some View {
+        HStack(alignment: .top, spacing: 14) {
+            ZStack(alignment: .bottom) {
+                CachedAsyncImage(url: movie.posterURL, size: .detail)
+                    .aspectRatio(2/3, contentMode: .fill)
+                    .frame(width: 100, height: 150)
+                    .clipShape(RoundedRectangle(cornerRadius: 10))
+                    .shadow(color: .black.opacity(0.6), radius: 8)
+
+                if let quality = getBestQuality() {
+                    Text(quality)
+                        .font(.system(size: 9, weight: .bold))
+                        .foregroundColor(.white)
+                        .padding(.horizontal, 8)
+                        .padding(.vertical, 3)
+                        .background(Capsule().fill(.ultraThinMaterial.opacity(0.8)))
+                        .overlay(Capsule().stroke(.white.opacity(0.3), lineWidth: 0.5))
+                        .padding(.bottom, 6)
+                }
+            }
+            .offset(y: -45)
+
+            VStack(alignment: .leading, spacing: 6) {
+                Spacer().frame(height: 8)
+                Text(movie.title).font(.system(size: 22, weight: .bold)).foregroundColor(.white)
+
+                HStack(spacing: 6) {
+                    if let tmdb = ratings.tmdb {
+                        HStack(spacing: 3) {
+                            Image(systemName: "star.fill").font(.system(size: 10)).foregroundColor(.yellow)
+                            Text(tmdb).font(.system(size: 12, weight: .semibold)).foregroundColor(.white)
+                        }
+                        Text("•").foregroundColor(.gray)
+                    }
+                    Text(releaseDateText).foregroundColor(.gray).font(.caption)
+                    Text("•").foregroundColor(.gray)
+                    Text(vm.detail?.productionCompanies?.first?.name ?? "N/A").foregroundColor(.gray).font(.caption)
+                }
+
+                Button {
+                    showFullOverview.toggle()
+                } label: {
+                    Text(movie.overview.isEmpty ? "Chưa có mô tả." : movie.overview)
+                        .font(.system(size: 13)).foregroundColor(.gray)
+                        .lineLimit(showFullOverview ? nil : 4).multilineTextAlignment(.leading)
+                }
+            }
+        }
+    }
+
+    @ViewBuilder
+    private var serverListSection: some View {
+        if !vm.serverList.isEmpty {
+            HStack(spacing: 6) {
+                ForEach(vm.serverList.prefix(3), id: \.name) { server in
+                    Text(server.name)
+                        .font(.system(size: 9, weight: .medium))
+                        .foregroundColor(.white.opacity(0.6))
+                        .padding(.horizontal, 8)
+                        .padding(.vertical, 3)
+                        .background(Capsule().fill(.white.opacity(0.08)))
+                        .overlay(Capsule().stroke(.white.opacity(0.1), lineWidth: 0.5))
+                }
+            }
+            .frame(maxWidth: .infinity, alignment: .center)
+        }
+    }
+
+    @ViewBuilder
+    private var sourceButtonsSection: some View {
+        HStack(spacing: 8) {
+            ForEach(["Emew 1", "Emew 2", "Emew 3", "Emew 4"], id: \.self) { source in
+                Button {
+                    selectedSource = source
+                    if vm.seasons.isEmpty {
+                        Task {
+                            await vm.load(movieId: movie.id, mediaType: movie.mediaType ?? "tv")
+                        }
+                    }
+                } label: {
+                    Text(source).font(.system(size: 10, weight: .medium))
+                        .foregroundColor(selectedSource == source ? .white : .white.opacity(0.5))
+                        .padding(.horizontal, 10).padding(.vertical, 5)
+                        .background(Capsule().fill(selectedSource == source ? .white.opacity(0.2) : .white.opacity(0.05)))
+                }
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .center)
+    }
+
+    @ViewBuilder
+    private var actionButtonsSection: some View {
+        HStack(spacing: 10) {
+            Button(action: handlePlayButton) {
+                Label("Xem", systemImage: "play.fill")
+                    .frame(maxWidth: .infinity).padding(.vertical, 10)
+                    .background(.ultraThinMaterial)
+                    .overlay(RoundedRectangle(cornerRadius: 20).stroke(Color.white.opacity(0.15), lineWidth: 0.5))
+                    .clipShape(Capsule()).foregroundColor(.white).font(.system(size: 12, weight: .semibold))
+            }
+            Button {
+                if appState.favorites.contains(where: { $0.id == movie.id }) {
+                    appState.favorites.removeAll { $0.id == movie.id }
+                    appState.save()
+                } else {
+                    showSavePopup = true
+                }
+            } label: {
+                Label(appState.favorites.contains(where: { $0.id == movie.id }) ? "Đã lưu" : "Lưu",
+                      systemImage: appState.favorites.contains(where: { $0.id == movie.id }) ? "checkmark" : "bookmark.fill")
+                    .frame(maxWidth: .infinity).padding(.vertical, 10)
+                    .background(.ultraThinMaterial)
+                    .overlay(RoundedRectangle(cornerRadius: 20).stroke(Color.white.opacity(0.15), lineWidth: 0.5))
+                    .clipShape(Capsule()).foregroundColor(.white).font(.system(size: 12, weight: .semibold))
+            }
+        }
+    }
+
+    @ViewBuilder
+    private var collectionSection: some View {
+        if !vm.collectionMovies.isEmpty {
+            VStack(alignment: .leading, spacing: 10) {
+                Text("Cùng series").font(.title3).fontWeight(.bold).foregroundColor(.white)
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack(spacing: 12) {
+                        ForEach(vm.collectionMovies.filter { $0.id != movie.id }) { part in
+                            NavigationLink(destination: MovieDetailView(movie: part)) {
+                                VStack(spacing: 6) {
+                                    CachedAsyncImage(url: part.posterURL)
+                                        .aspectRatio(2/3, contentMode: .fill).frame(width: 100, height: 150).clipShape(RoundedRectangle(cornerRadius: 10))
+                                    Text(part.title).font(.system(size: 10)).foregroundColor(.white).lineLimit(2).frame(width: 100)
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    @ViewBuilder
+    private var latestEpisodeSection: some View {
+        if let latestEp = appState.watchProgressList.first(where: { $0.movieId == movie.id })?.lastKnownEpisode {
+            Button {
+                playSeason = 1
+                playEpisode = latestEp
+                presentPlayer()
+            } label: {
+                HStack {
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text("TẬP MỚI NHẤT")
+                            .font(.system(size: 10, weight: .bold))
+                            .foregroundColor(.white.opacity(0.6))
+                        Text("Đã có tập \(latestEp), xem ngay")
+                            .font(.system(size: 14, weight: .semibold))
+                            .foregroundColor(.white)
+                    }
+                    Spacer()
+                    Image(systemName: "play.fill")
+                        .foregroundColor(.white)
+                }
+                .padding(12)
+                .background(.ultraThinMaterial)
+                .clipShape(RoundedRectangle(cornerRadius: 12))
+                .overlay(RoundedRectangle(cornerRadius: 12).stroke(.white.opacity(0.1), lineWidth: 0.5))
+            }
+            .padding(.bottom, 10)
+        }
+    }
+
+    @ViewBuilder
+    private var seasonsSection: some View {
+        if !vm.seasons.isEmpty {
+            VStack(alignment: .leading, spacing: 12) {
+                seasonHeader
+                if let searchedEp = searchedEpisode {
+                    searchedEpisodeRow(searchedEp)
+                } else {
+                    ForEach(vm.seasons) { season in
+                        seasonRow(season)
+                    }
+                }
+            }
+        }
+    }
+
+    @ViewBuilder
+    private var seasonHeader: some View {
+        HStack(alignment: .center, spacing: 10) {
+            Text("Seasons & Episodes")
+                .font(.title3).fontWeight(.bold).foregroundColor(.white)
+
+            Spacer()
+
+            HStack(spacing: 4) {
+                seasonPickerButton
+                Divider()
+                    .frame(height: 18)
+                    .background(Color.white.opacity(0.2))
+                episodeSearchField
+                episodeSearchButton
+            }
+            .padding(.horizontal, 8)
+            .padding(.vertical, 6)
+            .background(
+                RoundedRectangle(cornerRadius: 8)
+                    .fill(.ultraThinMaterial.opacity(0.3))
+                    .overlay(RoundedRectangle(cornerRadius: 8).stroke(.white.opacity(0.12), lineWidth: 0.5))
+            )
+            .zIndex(100)
+        }
+    }
+
+    @ViewBuilder
+    private var seasonPickerButton: some View {
+        Button {
+            withAnimation(.easeInOut(duration: 0.15)) {
+                showEpisodeSearch.toggle()
+            }
+        } label: {
+            HStack(spacing: 2) {
+                Text("S\(searchSeason)")
+                    .font(.system(size: 12, weight: .bold))
+                    .foregroundColor(.white)
+                Image(systemName: showEpisodeSearch ? "chevron.up" : "chevron.down")
+                    .font(.system(size: 8))
+                    .foregroundColor(.white.opacity(0.5))
+            }
+            .frame(width: 40)
+        }
+        .overlay(alignment: .topLeading) {
+            if showEpisodeSearch {
+                VStack(spacing: 0) {
+                    ForEach(vm.seasons) { season in
+                        Button {
+                            searchSeason = season.seasonNumber
+                            searchedEpisode = nil
+                            showEpisodeSearch = false
+                        } label: {
+                            Text(season.name)
+                                .font(.system(size: 12, weight: searchSeason == season.seasonNumber ? .bold : .regular))
+                                .foregroundColor(.white)
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                                .padding(.horizontal, 10)
+                                .padding(.vertical, 7)
+                        }
+                    }
+                }
+                .frame(width: 120)
+                .background(RoundedRectangle(cornerRadius: 8).fill(.ultraThinMaterial.opacity(0.98)))
+                .overlay(RoundedRectangle(cornerRadius: 8).stroke(.white.opacity(0.15), lineWidth: 0.5))
+                .offset(y: -CGFloat(vm.seasons.count) * 32 - 8)
+                .zIndex(100)
+            }
+        }
+    }
+
+    @ViewBuilder
+    private var episodeSearchField: some View {
+        TextField("Tập", text: $searchText)
+            .keyboardType(.numberPad)
+            .font(.system(size: 12, weight: .medium))
+            .foregroundColor(.white)
+            .multilineTextAlignment(.center)
+            .frame(width: 30)
+            .toolbar {
+                ToolbarItemGroup(placement: .keyboard) {
+                    Spacer()
+                    Button("OK") {
+                        if let ep = Int(searchText), ep > 0 {
+                            searchedEpisode = ep
+                        }
+                        UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
+                    }
+                    .font(.system(size: 14, weight: .bold))
+                    .foregroundColor(.white)
+                }
+            }
+            .onSubmit {
+                if let ep = Int(searchText), ep > 0 {
+                    searchedEpisode = ep
+                }
+            }
+    }
+
+    @ViewBuilder
+    private var episodeSearchButton: some View {
+        Button {
+            if let ep = Int(searchText), ep > 0 {
+                searchedEpisode = ep
+            }
+            UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
+        } label: {
+            Image(systemName: "magnifyingglass")
+                .font(.system(size: 10, weight: .bold))
+                .foregroundColor(.white.opacity(0.5))
+        }
+    }
+
+    @ViewBuilder
+    private func searchedEpisodeRow(_ searchedEp: Int) -> some View {
+        VStack(spacing: 0) {
+            Button {
+                let detail = vm.seasonDetails[searchSeason]
+                let episodes = detail?.episodes ?? []
+                if episodes.first(where: { $0.episodeNumber == searchedEp }) != nil {
+                    playSeason = searchSeason
+                    playEpisode = searchedEp
+                    presentPlayer()
+                }
+            } label: {
+                HStack(spacing: 10) {
+                    Text("Tập \(searchedEp)")
+                        .font(.system(size: 13, weight: isWatched(searchSeason, searchedEp) ? .bold : .regular))
+                        .foregroundColor(isWatched(searchSeason, searchedEp) ? .white : .white.opacity(0.6))
+                    Spacer()
+                    Image(systemName: "play.circle")
+                        .font(.system(size: 18))
+                        .foregroundColor(isWatched(searchSeason, searchedEp) ? .white.opacity(0.8) : .white.opacity(0.5))
+                }
+                .padding(.vertical, 10)
+                .padding(.horizontal, 12)
+                .background(
+                    RoundedRectangle(cornerRadius: 8)
+                        .fill(isWatched(searchSeason, searchedEp) ? .white.opacity(0.12) : .white.opacity(0.05))
+                )
+            }
+        }
+        .padding(.top, 4)
+    }
+
+    @ViewBuilder
+    private func seasonRow(_ season: TVSeason) -> some View {
+        VStack(spacing: 0) {
+            Button {
+                withAnimation {
+                    expandedSeason = expandedSeason == season.seasonNumber ? nil : season.seasonNumber
+                    if expandedSeason == season.seasonNumber {
+                        Task { await vm.loadSeasonDetail(tvId: movie.id, seasonNumber: season.seasonNumber) }
+                    }
+                }
+            } label: {
+                HStack {
+                    if let url = season.posterURL {
+                        CachedAsyncImage(url: url).aspectRatio(2/3, contentMode: .fill).frame(width: 40, height: 60).clipShape(RoundedRectangle(cornerRadius: 6))
+                    } else {
+                        RoundedRectangle(cornerRadius: 6).fill(.ultraThinMaterial).frame(width: 40, height: 60)
+                    }
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(season.name).font(.system(size: 13, weight: .semibold)).foregroundColor(.white)
+                        Text("\(season.episodeCount) tập").font(.system(size: 11)).foregroundColor(.gray)
+                    }
+                    Spacer()
+                    Image(systemName: expandedSeason == season.seasonNumber ? "chevron.up" : "chevron.down").foregroundColor(.gray)
+                }.padding(.vertical, 8)
+            }
+            if expandedSeason == season.seasonNumber {
+                seasonEpisodes(season)
+            }
+        }
+    }
+
+    @ViewBuilder
+    private func seasonEpisodes(_ season: TVSeason) -> some View {
+        if selectedSource == "Emew 1", let slug = MappingCache.getDirectSlug(tmdbID: movie.id, season: season.seasonNumber) {
+            if vm.sourceEpisodes.isEmpty {
+                ProgressView().tint(.white).padding().onAppear {
+                    vm.loadSourceEpisodes(tmdbID: movie.id, season: season.seasonNumber, slug: slug)
+                }
+            } else {
+                LazyVStack(spacing: 6) {
+                    ForEach(vm.sourceEpisodes) { ep in
+                        Button {
+                            playSeason = season.seasonNumber; playEpisode = ep.episodeNumber
+                            presentPlayer(directURL: URL(string: ep.linkM3u8))
+                        } label: {
+                            episodeRowContent(season: season.seasonNumber, episode: ep.episodeNumber, name: ep.name)
+                        }
+                    }
+                }
+            }
+        } else if let detail = vm.seasonDetails[season.seasonNumber] {
+            LazyVStack(spacing: 6) {
+                ForEach(detail.episodes) { ep in
+                    Button {
+                        playSeason = ep.seasonNumber; playEpisode = ep.episodeNumber
+                        presentPlayer()
+                    } label: {
+                        episodeRowContent(season: ep.seasonNumber, episode: ep.episodeNumber, name: ep.name, stillURL: ep.stillURL, runtime: ep.runtime)
+                    }
+                }
+            }
+        } else {
+            ProgressView().tint(.white).padding()
+        }
+    }
+
+    @ViewBuilder
+    private var actorsSection: some View {
+        if !vm.actors.isEmpty {
+            Text("Diễn viên").font(.system(size: 15, weight: .semibold)).foregroundColor(.white)
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 16) {
+                    ForEach(vm.actors.prefix(15)) { a in
+                        NavigationLink(destination: ActorDetailView(actor: a)) {
+                            VStack(spacing: 4) {
+                                CachedAsyncImage(url: a.profileURL).aspectRatio(contentMode: .fill).frame(width: 60, height: 60).clipShape(Circle())
+                                Text(a.name).font(.system(size: 10)).foregroundColor(.white).lineLimit(1).frame(width: 70)
+                                if let character = a.character, !character.isEmpty {
+                                    Text(character).font(.system(size: 9)).foregroundColor(.gray).lineLimit(1).frame(width: 70)
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    @ViewBuilder
+    private var similarSection: some View {
+        if !vm.similar.isEmpty {
+            Text("Phim tương tự").font(.system(size: 15, weight: .semibold)).foregroundColor(.white)
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 12) {
+                    ForEach(vm.similar.prefix(12)) { m in
+                        NavigationLink(destination: MovieDetailView(movie: m)) {
+                            VStack(spacing: 6) {
+                                CachedAsyncImage(url: m.posterURL).aspectRatio(2/3, contentMode: .fill).frame(width: 120, height: 180).clipShape(RoundedRectangle(cornerRadius: 10))
+                                Text(m.title).font(.system(size: 11, weight: .medium)).foregroundColor(.white).lineLimit(2).frame(width: 120)
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
     @ViewBuilder
     func episodeRowContent(season: Int, episode: Int, name: String, stillURL: URL? = nil, runtime: Int? = nil) -> some View {
         HStack(spacing: 10) {
@@ -574,13 +645,13 @@ if !vm.seasons.isEmpty {
         }
         .padding(.vertical, 4)
     }
-    
+
     func isLatestNewEpisode(season: Int, episode: Int) -> Bool {
         guard let newEp = appState.latestNewEpisode(movieId: movie.id),
               appState.hasNewEpisode(movieId: movie.id) else { return false }
         return season == (appState.watchProgressList.first(where: { $0.movieId == movie.id })?.season ?? 1) && episode == newEp
     }
-    
+
     func getBestQuality() -> String? {
         if !vm.serverList.isEmpty {
             for server in vm.serverList {
@@ -595,30 +666,30 @@ if !vm.seasons.isEmpty {
         }
         return nil
     }
-    
+
     func handlePlayButton() {
         if !vm.seasons.isEmpty || MappingCache.hasDirectSlug(tmdbID: movie.id, season: 1) {
             playSeason = 1; playEpisode = 1
         } else { playSeason = nil; playEpisode = nil }
         presentPlayer()
     }
-    
+
     func presentPlayer(directURL: URL? = nil) {
         guard let topVC = UIApplication.topViewController() else { return }
         let src: MovieSource
-switch selectedSource {
-case "Emew 1": src = .phimapi
-case "Emew 2": src = .nguonc
-case "Emew 3": src = .vsmov
-case "Phim1280": src = .phim1280
-default: src = .phimapi
-}
+        switch selectedSource {
+        case "Emew 1": src = .phimapi
+        case "Emew 2": src = .nguonc
+        case "Emew 3": src = .vsmov
+        case "Phim1280": src = .phim1280
+        default: src = .phimapi
+        }
         let moviePlayer = MoviePlayerView(movieId: movie.id, movieTitle: movie.originalTitle ?? movie.title, mediaType: playerMediaType, seasonNumber: playSeason, episodeNumber: playEpisode, posterURL: movie.posterURL, initialSource: src, directURL: directURL).environmentObject(appState)
         let hosting = LandscapeHostingController(rootView: AnyView(moviePlayer))
         hosting.modalPresentationStyle = .fullScreen
         topVC.present(hosting, animated: true)
     }
-    
+
     func fetchRatings() async {
         let imdbID: String
         if movie.mediaType == "tv" {
@@ -645,7 +716,6 @@ default: src = .phimapi
         await MainActor.run { self.ratings = (tmdbScore, imdbRating, rtRating) }
     }
 }
-
 // MARK: - Save To List Popup
 struct SaveToListPopup: View {
     let movie: Movie
