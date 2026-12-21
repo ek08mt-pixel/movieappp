@@ -989,7 +989,7 @@ enum FilterType: Hashable, CaseIterable {
 }
 
 enum FilterCountry: Hashable, CaseIterable {
-    case kr, cn, jp, us, vn, th, gb, fr, de, it, es, in, au, ca, ru, mx, br, ph, id, tw, hk
+            case kr, cn, jp, us, vn, th, gb, fr, de, it, es, india, au, ca, ru, mx, br, ph, id, tw, hk
     var code: String {
         switch self {
         case .kr: return "KR"
@@ -1003,7 +1003,7 @@ enum FilterCountry: Hashable, CaseIterable {
         case .de: return "DE"
         case .it: return "IT"
         case .es: return "ES"
-        case .in: return "IN"
+        case .india: return "IN"
         case .au: return "AU"
         case .ca: return "CA"
         case .ru: return "RU"
@@ -1028,7 +1028,7 @@ enum FilterCountry: Hashable, CaseIterable {
         case .de: return "Đức"
         case .it: return "Ý"
         case .es: return "Tây Ban Nha"
-        case .in: return "Ấn Độ"
+        case .india: return "Ấn Độ"
         case .au: return "Úc"
         case .ca: return "Canada"
         case .ru: return "Nga"
