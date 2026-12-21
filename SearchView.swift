@@ -33,8 +33,15 @@ struct SearchView: View {
     @State private var filterLoading: Bool = false
     @State private var filterError: String? = nil
     @State private var filterHasRun: Bool = false
+    @State private var activeDropdown: DropdownKind? = nil
+    @State private var yearInputText: String = ""
 
     enum SearchMode: String, CaseIterable { case movies = "Phim", actors = "Diễn viên" }
+
+    enum DropdownKind: String, Identifiable {
+        case type, country, genre, year
+        var id: String { rawValue }
+    }
 
     var onSelectMovie: ((Movie) -> Void)?
 
@@ -74,6 +81,10 @@ struct SearchView: View {
                     )
                     .transition(.opacity)
                     .zIndex(100)
+                }
+
+                if let kind = activeDropdown {
+                    dropdownOverlay(kind)
                 }
             }
             .fullScreenCover(item: $selectedMovie) { movie in MovieDetailView(movie: movie) }
@@ -209,7 +220,9 @@ struct SearchView: View {
                 recommendationSection
                 if focused && !recentSearches.isEmpty { recentSearchesSection }
                 if !focused { filterSection }
-                hotHitsSection
+                if !(filterHasRun && !filterResults.isEmpty) {
+                    hotHitsSection
+                }
             } else {
                 trendingActorsSection
             }
@@ -292,56 +305,34 @@ struct SearchView: View {
     }
 
     var filterSentence: some View {
-        VStack(alignment: .leading, spacing: 8) {
+        VStack(alignment: .leading, spacing: 10) {
             HStack(spacing: 6) {
                 Text("Xem").font(.system(size: 13)).foregroundColor(.white.opacity(0.75))
-                chipType
+                chipType.frame(maxWidth: .infinity)
                 Text("từ").font(.system(size: 13)).foregroundColor(.white.opacity(0.75))
-                chipCountries
+                chipCountries.frame(maxWidth: .infinity)
             }
             HStack(spacing: 6) {
                 Text("thể loại").font(.system(size: 13)).foregroundColor(.white.opacity(0.75))
-                chipGenres
+                chipGenres.frame(maxWidth: .infinity)
                 Text("phát hành").font(.system(size: 13)).foregroundColor(.white.opacity(0.75))
-                chipYear
+                chipYear.frame(maxWidth: .infinity)
             }
         }
     }
 
     var chipType: some View {
-        Menu {
-            ForEach(FilterType.allCases, id: \.self) { t in
-                Button {
-                    filterType = t
-                } label: {
-                    if filterType == t {
-                        Label(t.displayName, systemImage: "checkmark")
-                    } else {
-                        Text(t.displayName)
-                    }
-                }
-            }
-        } label: {
+        Button { activeDropdown = .type } label: {
             LiquidGlassChip(text: filterType.displayName, tint: Color(red: 0.35, green: 0.65, blue: 0.95))
         }
+        .buttonStyle(.plain)
     }
 
     var chipCountries: some View {
-        Menu {
-            ForEach(FilterCountry.allCases, id: \.self) { c in
-                Button {
-                    if filterCountries.contains(c) { filterCountries.remove(c) } else { filterCountries.insert(c) }
-                } label: {
-                    if filterCountries.contains(c) {
-                        Label(c.displayName, systemImage: "checkmark")
-                    } else {
-                        Text(c.displayName)
-                    }
-                }
-            }
-        } label: {
+        Button { activeDropdown = .country } label: {
             LiquidGlassChip(text: countryChipText, tint: Color(red: 0.65, green: 0.45, blue: 0.95))
         }
+        .buttonStyle(.plain)
     }
 
     var countryChipText: String {
@@ -351,21 +342,10 @@ struct SearchView: View {
     }
 
     var chipGenres: some View {
-        Menu {
-            ForEach(FilterGenre.allCases, id: \.self) { g in
-                Button {
-                    if filterGenres.contains(g) { filterGenres.remove(g) } else { filterGenres.insert(g) }
-                } label: {
-                    if filterGenres.contains(g) {
-                        Label(g.displayName, systemImage: "checkmark")
-                    } else {
-                        Text(g.displayName)
-                    }
-                }
-            }
-        } label: {
+        Button { activeDropdown = .genre } label: {
             LiquidGlassChip(text: genreChipText, tint: Color(red: 0.95, green: 0.5, blue: 0.7))
         }
+        .buttonStyle(.plain)
     }
 
     var genreChipText: String {
@@ -375,20 +355,164 @@ struct SearchView: View {
     }
 
     var chipYear: some View {
-        Menu {
-            ForEach(FilterYear.allCases, id: \.self) { y in
-                Button {
-                    filterYear = y
-                } label: {
-                    if filterYear == y {
-                        Label(y.displayName, systemImage: "checkmark")
-                    } else {
-                        Text(y.displayName)
+        Button { activeDropdown = .year } label: {
+            LiquidGlassChip(text: filterYear.displayName, tint: Color(red: 0.95, green: 0.78, blue: 0.35))
+        }
+        .buttonStyle(.plain)
+    }
+
+    @ViewBuilder
+    func dropdownOverlay(_ kind: DropdownKind) -> some View {
+        ZStack {
+            Color.black.opacity(0.4).ignoresSafeArea()
+                .onTapGesture { activeDropdown = nil }
+            VStack(spacing: 0) {
+                HStack {
+                    Text(dropdownTitle(kind))
+                        .font(.system(size: 14, weight: .bold))
+                        .foregroundColor(.white)
+                    Spacer()
+                    Button { activeDropdown = nil } label: {
+                        Image(systemName: "xmark")
+                            .font(.system(size: 12, weight: .bold))
+                            .foregroundColor(.white.opacity(0.7))
+                            .padding(6)
+                            .background(Circle().fill(.white.opacity(0.08)))
+                    }
+                }
+                .padding(.horizontal, 14).padding(.vertical, 10)
+                Divider().background(Color.white.opacity(0.1))
+                dropdownContent(kind)
+            }
+            .frame(width: 260, height: 380)
+            .background(
+                RoundedRectangle(cornerRadius: 18)
+                    .fill(.ultraThinMaterial.opacity(0.98))
+                    .overlay(RoundedRectangle(cornerRadius: 18).stroke(.white.opacity(0.15), lineWidth: 0.5))
+            )
+            .shadow(color: .black.opacity(0.4), radius: 12, x: 0, y: 4)
+        }
+        .zIndex(200)
+    }
+
+    func dropdownTitle(_ kind: DropdownKind) -> String {
+        switch kind {
+        case .type: return "Loại phim"
+        case .country: return "Quốc gia"
+        case .genre: return "Thể loại"
+        case .year: return "Năm phát hành"
+        }
+    }
+
+    @ViewBuilder
+    func dropdownContent(_ kind: DropdownKind) -> some View {
+        switch kind {
+        case .type:
+            ScrollView {
+                VStack(spacing: 0) {
+                    ForEach(FilterType.allCases, id: \.self) { t in
+                        dropdownRow(text: t.displayName, selected: filterType == t, multi: false) {
+                            filterType = t
+                            activeDropdown = nil
+                        }
                     }
                 }
             }
-        } label: {
-            LiquidGlassChip(text: filterYear.displayName, tint: Color(red: 0.95, green: 0.78, blue: 0.35))
+        case .country:
+            ScrollView {
+                VStack(spacing: 0) {
+                    dropdownRow(text: "Tất cả", selected: filterCountries.isEmpty, multi: false) {
+                        filterCountries = []
+                        activeDropdown = nil
+                    }
+                    ForEach(FilterCountry.allCases, id: \.self) { c in
+                        dropdownRow(text: c.displayName, selected: filterCountries.contains(c), multi: true) {
+                            if filterCountries.contains(c) { filterCountries.remove(c) } else { filterCountries.insert(c) }
+                        }
+                    }
+                }
+            }
+        case .genre:
+            ScrollView {
+                VStack(spacing: 0) {
+                    dropdownRow(text: "Tất cả", selected: filterGenres.isEmpty, multi: false) {
+                        filterGenres = []
+                        activeDropdown = nil
+                    }
+                    ForEach(FilterGenre.allCases, id: \.self) { g in
+                        dropdownRow(text: g.displayName, selected: filterGenres.contains(g), multi: true) {
+                            if filterGenres.contains(g) { filterGenres.remove(g) } else { filterGenres.insert(g) }
+                        }
+                    }
+                }
+            }
+        case .year:
+            ScrollView {
+                VStack(spacing: 0) {
+                    dropdownRow(text: "Tất cả", selected: filterYear == .all, multi: false) {
+                        filterYear = .all
+                        activeDropdown = nil
+                    }
+                    dropdownRow(text: "Trước 2000", selected: filterYear == .before2000, multi: false) {
+                        filterYear = .before2000
+                        activeDropdown = nil
+                    }
+                    ForEach(yearList(), id: \.self) { y in
+                        dropdownRow(text: "\(y)", selected: filterYear == .specific(y), multi: false) {
+                            filterYear = .specific(y)
+                            activeDropdown = nil
+                        }
+                    }
+                    HStack(spacing: 8) {
+                        TextField("Nhập năm...", text: $yearInputText)
+                            .keyboardType(.numberPad)
+                            .textFieldStyle(.plain)
+                            .font(.system(size: 13))
+                            .foregroundColor(.white)
+                            .padding(8)
+                            .background(RoundedRectangle(cornerRadius: 8).fill(.white.opacity(0.08)))
+                        Button("OK") {
+                            if let y = Int(yearInputText), (1900...2100).contains(y) {
+                                filterYear = .specific(y)
+                                yearInputText = ""
+                                activeDropdown = nil
+                            }
+                        }
+                        .font(.system(size: 12, weight: .bold))
+                        .foregroundColor(.black)
+                        .padding(.horizontal, 12).padding(.vertical, 8)
+                        .background(Capsule().fill(.white))
+                    }
+                    .padding(.horizontal, 12).padding(.vertical, 10)
+                }
+            }
+        }
+    }
+
+    func yearList() -> [Int] {
+        var arr: [Int] = []
+        for y in stride(from: 2026, through: 2000, by: -1) {
+            arr.append(y)
+        }
+        return arr
+    }
+
+    @ViewBuilder
+    func dropdownRow(text: String, selected: Bool, multi: Bool, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            HStack {
+                Text(text)
+                    .font(.system(size: 13, weight: selected ? .semibold : .regular))
+                    .foregroundColor(.white)
+                Spacer()
+                if selected {
+                    Image(systemName: "checkmark")
+                        .font(.system(size: 11, weight: .bold))
+                        .foregroundColor(.yellow)
+                }
+            }
+            .padding(.horizontal, 14).padding(.vertical, 10)
+            .background(selected ? Color.white.opacity(0.06) : Color.clear)
         }
     }
 
@@ -678,9 +802,25 @@ struct SearchView: View {
         filterResults = []
         filterError = nil
         filterHasRun = false
+        yearInputText = ""
+    }
+
+    func hasAnyCondition() -> Bool {
+        if filterType != .all { return true }
+        if !filterCountries.isEmpty { return true }
+        if !filterGenres.isEmpty { return true }
+        if filterYear != .all { return true }
+        if !filterActorText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { return true }
+        return false
     }
 
     func runFilter() async {
+        guard hasAnyCondition() else {
+            filterError = "Bạn chưa set bộ lọc"
+            filterHasRun = false
+            filterResults = []
+            return
+        }
         filterLoading = true
         filterError = nil
         filterHasRun = true
@@ -703,8 +843,6 @@ struct SearchView: View {
         let types: [FilterType]
         if filterType == .all {
             types = [.movie, .tv]
-        } else if filterType == .anime {
-            types = [.anime]
         } else {
             types = [filterType]
         }
@@ -714,7 +852,6 @@ struct SearchView: View {
             combined.append(contentsOf: movies)
         }
 
-        // Loại trùng id
         var seen = Set<Int>()
         let unique = combined.filter { seen.insert($0.id).inserted }
 
@@ -746,6 +883,9 @@ struct SearchView: View {
         case .movie: base += "movie"; isTV = false
         case .tv: base += "tv"; isTV = true
         case .anime: base += "tv"; isTV = true
+        case .animation: base += "movie"; isTV = false
+        case .documentary: base += "movie"; isTV = false
+        case .tvMovie: base += "movie"; isTV = false
         case .all: base += "movie"; isTV = false
         }
         var params: [String] = [
@@ -756,7 +896,13 @@ struct SearchView: View {
             "page=1"
         ]
         if type == .anime {
-            params.append("with_genres=16")
+            // Anime: phải là animation (16), AND với các thể loại đã chọn (dấu |)
+            if filterGenres.isEmpty {
+                params.append("with_genres=16")
+            } else {
+                let ids = filterGenres.map { String($0.tmdbID) }.joined(separator: "|")
+                params.append("with_genres=16|\(ids)")
+            }
             params.append("with_origin_country=JP")
         } else {
             if !filterGenres.isEmpty {
@@ -767,13 +913,20 @@ struct SearchView: View {
                 let codes = filterCountries.map { $0.code }.joined(separator: ",")
                 params.append("with_origin_country=\(codes)")
             }
+            if type == .animation {
+                params.append("with_genres=16")
+            } else if type == .documentary {
+                params.append("with_genres=99")
+            } else if type == .tvMovie {
+                params.append("with_genres=10770")
+            }
         }
         if let aid = actorId {
             params.append("with_people=\(aid)")
         }
         switch filterYear {
         case .all: break
-        case .before2020: params.append("primary_release_date.lte=2019-12-31")
+        case .before2000: params.append("primary_release_date.lte=1999-12-31")
         case .specific(let y):
             if isTV {
                 params.append("first_air_date_year=\(y)")
@@ -821,19 +974,22 @@ struct SearchView: View {
 
 // MARK: - Filter Models
 enum FilterType: Hashable, CaseIterable {
-    case all, movie, tv, anime
+    case all, movie, tv, anime, animation, documentary, tvMovie
     var displayName: String {
         switch self {
         case .all: return "Tất cả"
         case .movie: return "Phim lẻ"
         case .tv: return "Phim bộ"
         case .anime: return "Anime"
+        case .animation: return "Hoạt hình"
+        case .documentary: return "Tài liệu"
+        case .tvMovie: return "Phim truyền hình"
         }
     }
 }
 
 enum FilterCountry: Hashable, CaseIterable {
-    case kr, cn, jp, us, vn, th
+    case kr, cn, jp, us, vn, th, gb, fr, de, it, es, in, au, ca, ru, mx, br, ph, id, tw, hk
     var code: String {
         switch self {
         case .kr: return "KR"
@@ -842,6 +998,21 @@ enum FilterCountry: Hashable, CaseIterable {
         case .us: return "US"
         case .vn: return "VN"
         case .th: return "TH"
+        case .gb: return "GB"
+        case .fr: return "FR"
+        case .de: return "DE"
+        case .it: return "IT"
+        case .es: return "ES"
+        case .in: return "IN"
+        case .au: return "AU"
+        case .ca: return "CA"
+        case .ru: return "RU"
+        case .mx: return "MX"
+        case .br: return "BR"
+        case .ph: return "PH"
+        case .id: return "ID"
+        case .tw: return "TW"
+        case .hk: return "HK"
         }
     }
     var displayName: String {
@@ -852,57 +1023,83 @@ enum FilterCountry: Hashable, CaseIterable {
         case .us: return "Mỹ"
         case .vn: return "Việt Nam"
         case .th: return "Thái Lan"
+        case .gb: return "Anh"
+        case .fr: return "Pháp"
+        case .de: return "Đức"
+        case .it: return "Ý"
+        case .es: return "Tây Ban Nha"
+        case .in: return "Ấn Độ"
+        case .au: return "Úc"
+        case .ca: return "Canada"
+        case .ru: return "Nga"
+        case .mx: return "Mexico"
+        case .br: return "Brazil"
+        case .ph: return "Philippines"
+        case .id: return "Indonesia"
+        case .tw: return "Đài Loan"
+        case .hk: return "Hồng Kông"
         }
     }
 }
 
 enum FilterGenre: Hashable, CaseIterable {
-    case action, romance, horror, comedy, animation, scifi, documentary, mystery, adventure, drama
+    case action, adventure, animation, comedy, crime, documentary, drama, family, fantasy, history, horror, music, mystery, romance, scifi, tvMovie, thriller, war, western
     var tmdbID: Int {
         switch self {
         case .action: return 28
-        case .romance: return 10749
-        case .horror: return 27
-        case .comedy: return 35
-        case .animation: return 16
-        case .scifi: return 878
-        case .documentary: return 99
-        case .mystery: return 9648
         case .adventure: return 12
+        case .animation: return 16
+        case .comedy: return 35
+        case .crime: return 80
+        case .documentary: return 99
         case .drama: return 18
+        case .family: return 10751
+        case .fantasy: return 14
+        case .history: return 36
+        case .horror: return 27
+        case .music: return 10402
+        case .mystery: return 9648
+        case .romance: return 10749
+        case .scifi: return 878
+        case .tvMovie: return 10770
+        case .thriller: return 53
+        case .war: return 10752
+        case .western: return 37
         }
     }
     var displayName: String {
         switch self {
         case .action: return "Hành động"
-        case .romance: return "Tình cảm"
-        case .horror: return "Kinh dị"
-        case .comedy: return "Hài"
-        case .animation: return "Hoạt hình"
-        case .scifi: return "Viễn tưởng"
-        case .documentary: return "Tài liệu"
-        case .mystery: return "Bí ẩn"
         case .adventure: return "Phiêu lưu"
+        case .animation: return "Hoạt hình"
+        case .comedy: return "Hài"
+        case .crime: return "Hình sự"
+        case .documentary: return "Tài liệu"
         case .drama: return "Chính kịch"
+        case .family: return "Gia đình"
+        case .fantasy: return "Giả tượng"
+        case .history: return "Lịch sử"
+        case .horror: return "Kinh dị"
+        case .music: return "Nhạc"
+        case .mystery: return "Bí ẩn"
+        case .romance: return "Tình cảm"
+        case .scifi: return "Viễn tưởng"
+        case .tvMovie: return "Phim truyền hình"
+        case .thriller: return "Gây cấn"
+        case .war: return "Chiến tranh"
+        case .western: return "Miền Tây"
         }
     }
 }
 
 enum FilterYear: Hashable {
     case all
-    case before2020
+    case before2000
     case specific(Int)
-    static var allCases: [FilterYear] {
-        var arr: [FilterYear] = [.all, .before2020]
-        for y in stride(from: 2026, through: 2020, by: -1) {
-            arr.append(.specific(y))
-        }
-        return arr
-    }
     var displayName: String {
         switch self {
         case .all: return "Tất cả"
-        case .before2020: return "Trước 2020"
+        case .before2000: return "Trước 2000"
         case .specific(let y): return "\(y)"
         }
     }
@@ -915,7 +1112,6 @@ struct LiquidGlassChip: View {
 
     var body: some View {
         ZStack {
-            // Thân kính trong suốt
             Capsule()
                 .fill(
                     LinearGradient(
@@ -931,7 +1127,6 @@ struct LiquidGlassChip: View {
                 .background(
                     Capsule().fill(.ultraThinMaterial.opacity(0.5))
                 )
-            // Highlight giọt nước ở cạnh trên
             Capsule()
                 .fill(
                     LinearGradient(
@@ -946,7 +1141,6 @@ struct LiquidGlassChip: View {
                 .frame(height: 10)
                 .frame(maxHeight: .infinity, alignment: .top)
                 .allowsHitTesting(false)
-            // Viền giọt nước
             Capsule()
                 .stroke(
                     LinearGradient(
