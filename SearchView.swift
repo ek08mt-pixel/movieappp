@@ -32,6 +32,7 @@ struct SearchView: View {
     @State private var filterActorText: String = ""
     @State private var filterResults: [Movie] = []
     @State private var filterLoading: Bool = false
+    @State private var filterLoadingText: String = ""
     @State private var filterError: String? = nil
     @State private var filterHasRun: Bool = false
     @State private var activeDropdown: DropdownKind? = nil
@@ -239,11 +240,7 @@ struct SearchView: View {
                 Spacer()
                 Button {
                     withAnimation(.easeInOut(duration: 0.2)) { filterExpanded.toggle() }
-                    if filterExpanded {
-                        showHotHits = true
-                    } else {
-                        showHotHits = true
-                    }
+                    showHotHits = true
                 } label: {
                     Text(filterExpanded ? "Thu gọn" : "Mở rộng")
                         .font(.system(size: 12, weight: .medium))
@@ -258,6 +255,12 @@ struct SearchView: View {
                 VStack(alignment: .leading, spacing: 10) {
                     filterSentence
                     filterActorField
+                    if filterType == .anime {
+                        Text("Lọc theo diễn viên không áp dụng cho Anime")
+                            .font(.system(size: 10))
+                            .foregroundColor(.white.opacity(0.4))
+                            .padding(.horizontal, 4)
+                    }
                     HStack(spacing: 10) {
                         Spacer()
                         Button { resetFilter() } label: {
@@ -289,6 +292,16 @@ struct SearchView: View {
                         .fill(.ultraThinMaterial.opacity(0.35))
                         .overlay(RoundedRectangle(cornerRadius: 18).stroke(.white.opacity(0.12), lineWidth: 0.5))
                 )
+
+                if filterLoading && !filterLoadingText.isEmpty {
+                    HStack(spacing: 8) {
+                        ProgressView().tint(.white).scaleEffect(0.8)
+                        Text(filterLoadingText)
+                            .font(.system(size: 12))
+                            .foregroundColor(.white.opacity(0.7))
+                    }
+                    .padding(.horizontal, 4)
+                }
 
                 if let err = filterError {
                     Text(err)
@@ -418,7 +431,6 @@ struct SearchView: View {
                     ForEach(FilterType.allCases, id: \.self) { t in
                         dropdownRow(text: t.displayName, selected: filterType == t) {
                             filterType = t
-                            // Reset thể loại khi đổi loại phim
                             filterGenres = []
                             filterAnimeGenres = []
                             activeDropdown = nil
@@ -473,9 +485,11 @@ struct SearchView: View {
                         filterYear = .all
                         activeDropdown = nil
                     }
-                    dropdownRow(text: "Trước 2000", selected: filterYear == .before2000) {
-                        filterYear = .before2000
-                        activeDropdown = nil
+                    if filterType != .anime {
+                        dropdownRow(text: "Trước 2000", selected: filterYear == .before2000) {
+                            filterYear = .before2000
+                            activeDropdown = nil
+                        }
                     }
                     ForEach(yearList(), id: \.self) { y in
                         dropdownRow(text: "\(y)", selected: filterYear == .specific(y)) {
@@ -833,13 +847,13 @@ struct SearchView: View {
         if !filterGenres.isEmpty { return true }
         if !filterAnimeGenres.isEmpty { return true }
         if filterYear != .all { return true }
-        if !filterActorText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { return true }
+        if filterType != .anime && !filterActorText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { return true }
         return false
     }
 
     func runFilter() async {
         guard hasAnyCondition() else {
-            filterError = "Bạn chưa set bộ lọc"
+            filterError = "bạn chưa set bộ lọc"
             filterHasRun = false
             filterResults = []
             return
@@ -848,7 +862,15 @@ struct SearchView: View {
         filterError = nil
         filterHasRun = true
         showHotHits = false
-        defer { filterLoading = false }
+        defer {
+            filterLoading = false
+            filterLoadingText = ""
+        }
+
+        if filterType == .anime {
+            await runAnimeFilter()
+            return
+        }
 
         var actorId: Int? = nil
         let trimmedActor = filterActorText.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -881,6 +903,180 @@ struct SearchView: View {
 
         await MainActor.run {
             filterResults = unique
+        }
+    }
+
+    // MARK: - Anime Filter via AniList + TMDB mapping
+    func runAnimeFilter() async {
+        await MainActor.run { filterLoadingText = "Đang tìm anime..." }
+
+        // Lấy tag AniList đã chọn
+        let anilistTags = filterAnimeGenres.compactMap { $0.anilistTag }
+        let year: Int? = {
+            if case .specific(let y) = filterYear { return y }
+            return nil
+        }()
+
+        let animeList = await fetchAniList(tags: anilistTags, year: year)
+
+        await MainActor.run { filterLoadingText = "Đang tải thông tin phim..." }
+
+        var mapped: [Movie] = []
+        var seen = Set<Int>()
+
+        for anime in animeList {
+            // Map sang TMDB
+            if let tmdbMovie = await mapAniListToTMDB(anime: anime) {
+                if seen.insert(tmdbMovie.id).inserted {
+                    mapped.append(tmdbMovie)
+                }
+            }
+            // Throttle 100ms giữa các request TMDB
+            try? await Task.sleep(nanoseconds: 100_000_000)
+        }
+
+        await MainActor.run {
+            filterResults = mapped
+        }
+    }
+
+    struct AniListMedia: Codable {
+        let id: Int
+        let title: AniListTitle?
+        let coverImage: AniListCover?
+        let startDate: AniListDate?
+        let episodes: Int?
+        let format: String?
+        let description: String?
+        let averageScore: Int?
+        let popularity: Int?
+    }
+    struct AniListTitle: Codable {
+        let romaji: String?
+        let english: String?
+        let native: String?
+    }
+    struct AniListCover: Codable {
+        let large: String?
+        let medium: String?
+    }
+    struct AniListDate: Codable {
+        let year: Int?
+        let month: Int?
+        let day: Int?
+    }
+    struct AniListResponse: Codable {
+        let data: AniListData?
+    }
+    struct AniListData: Codable {
+        let Page: AniListPage?
+    }
+    struct AniListPage: Codable {
+        let media: [AniListMedia]?
+    }
+
+    func fetchAniList(tags: [String], year: Int?) async -> [AniListMedia] {
+        let url = URL(string: "https://graphql.anilist.co")!
+        var variables: [String: Any] = ["page": 1, "perPage": 20]
+        if !tags.isEmpty {
+            variables["tags"] = tags
+        }
+        if let y = year {
+            variables["year"] = y
+        }
+        let query = """
+        query ($page: Int, $perPage: Int, $tags: [String], $year: Int) {
+          Page(page: $page, perPage: $perPage) {
+            media(type: ANIME, tag_in: $tags, seasonYear: $year, sort: [POPULARITY_DESC]) {
+              id
+              title { romaji english native }
+              coverImage { large medium }
+              startDate { year month day }
+              episodes
+              format
+              description
+              averageScore
+              popularity
+            }
+          }
+        }
+        """
+        let body: [String: Any] = ["query": query, "variables": variables]
+        guard let jsonData = try? JSONSerialization.data(withJSONObject: body) else { return [] }
+        var request = URLRequest(url: url)
+        request.httpMethod = "POST"
+        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        request.httpBody = jsonData
+        do {
+            let (data, _) = try await URLSession.shared.data(for: request)
+            if let json = try JSONSerialization.jsonObject(with: data) as? [String: Any],
+               let dataDict = json["data"] as? [String: Any],
+               let pageDict = dataDict["Page"] as? [String: Any],
+               let mediaArr = pageDict["media"] as? [[String: Any]] {
+                let mediaData = try JSONSerialization.data(withJSONObject: mediaArr)
+                let decoded = try JSONDecoder().decode([AniListMedia].self, from: mediaData)
+                return decoded
+            }
+        } catch {
+            print("AniList error: \(error)")
+        }
+        return []
+    }
+
+    func mapAniListToTMDB(anime: AniListMedia) async -> Movie? {
+        let titleEnglish = anime.title?.english
+        let titleRomaji = anime.title?.romaji
+        let title = (titleEnglish?.isEmpty == false ? titleEnglish : titleRomaji) ?? ""
+        guard !title.isEmpty else { return nil }
+
+        let year = anime.startDate?.year
+        let isMovie = anime.format == "MOVIE"
+
+        let encoded = title.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) ?? title
+        var urlString: String
+        if isMovie {
+            urlString = "https://api.themoviedb.org/3/search/movie?api_key=b6be36c1c5788565fec6a24811e7cc9b&language=vi-VN&query=\(encoded)"
+        } else {
+            urlString = "https://api.themoviedb.org/3/search/tv?api_key=b6be36c1c5788565fec6a24811e7cc9b&language=vi-VN&query=\(encoded)"
+        }
+        if let y = year {
+            if isMovie {
+                urlString += "&year=\(y)"
+            } else {
+                urlString += "&first_air_date_year=\(y)"
+            }
+        }
+        guard let url = URL(string: urlString) else { return nil }
+        do {
+            let (data, _) = try await URLSession.shared.data(from: url)
+            if isMovie {
+                struct Resp: Codable { let results: [MovieResult] }
+                struct MovieResult: Codable {
+                    let id: Int; let title: String?; let overview: String?
+                    let poster_path: String?; let backdrop_path: String?
+                    let vote_average: Double?; let release_date: String?
+                    let genre_ids: [Int]?; let popularity: Double?
+                    let vote_count: Int?; let original_language: String?
+                }
+                let response = try JSONDecoder().decode(Resp.self, from: data)
+                guard let first = response.results.first else { return nil }
+                return Movie(id: first.id, title: first.title ?? title, overview: first.overview ?? "", posterPath: first.poster_path, backdropPath: first.backdrop_path, voteAverage: first.vote_average ?? 0, releaseDate: first.release_date, genreIds: first.genre_ids, originalTitle: first.title, popularity: first.popularity, voteCount: first.vote_count, adult: false, originalLanguage: first.original_language, mediaType: "movie")
+            } else {
+                struct Resp: Codable { let results: [TVResult] }
+                struct TVResult: Codable {
+                    let id: Int; let name: String?; let overview: String?
+                    let poster_path: String?; let backdrop_path: String?
+                    let vote_average: Double?; let first_air_date: String?
+                    let genre_ids: [Int]?; let popularity: Double?
+                    let vote_count: Int?; let original_language: String?
+                }
+                let response = try JSONDecoder().decode(Resp.self, from: data)
+                guard let first = response.results.first else { return nil }
+                return Movie(id: first.id, title: first.name ?? title, overview: first.overview ?? "", posterPath: first.poster_path, backdropPath: first.backdrop_path, voteAverage: first.vote_average ?? 0, releaseDate: first.first_air_date, genreIds: first.genre_ids, originalTitle: first.name, popularity: first.popularity, voteCount: first.vote_count, adult: false, originalLanguage: first.original_language, mediaType: "tv")
+            }
+        } catch {
+            print("TMDB map error for \(title): \(error)")
+            return nil
         }
     }
 
@@ -919,17 +1115,7 @@ struct SearchView: View {
             "vote_count.gte=20",
             "page=1"
         ]
-        if type == .anime {
-            // Anime: phải là animation (16)
-            let animeGenreIDs = filterAnimeGenres.compactMap { $0.tmdbGenreID }
-            if animeGenreIDs.isEmpty {
-                params.append("with_genres=16")
-            } else {
-                let ids = animeGenreIDs.map { String($0) }.joined(separator: ",")
-                params.append("with_genres=16,\(ids)")
-            }
-            params.append("with_origin_country=JP")
-        } else {
+        if type != .anime {
             if !filterGenres.isEmpty {
                 let ids = filterGenres.map { String($0.tmdbID) }.joined(separator: ",")
                 params.append("with_genres=\(ids)")
@@ -1117,21 +1303,16 @@ enum FilterGenre: Hashable, CaseIterable {
     }
 }
 
-// Anime genres - 50 tag như user liệt kê.
-// Chỉ các tag có tmdbGenreID != nil mới lọc được qua TMDB API.
-// Các tag không map được (tmdbGenreID == nil) vẫn hiện trong dropdown
-// nhưng chọn không thu hẹp kết quả.
+// Anime genres - 43 tag AniList (đã bỏ Cartoon, Dementia, Live Action, Tokusatsu)
 enum AnimeGenre: Hashable, CaseIterable {
-    case action, adventure, boysLove, cartoon, coTrang, comedy, dementia, demons, drama, ecchi, fantasy, game, harem, historical, horror, josei, kids, liveAction, magic, martialArts, mecha, military, music, mystery, parody, police, psychological, romance, samurai, school, scifi, seinen, shoujo, shoujoAi, shounen, shounenAi, sliceOfLife, space, sports, superPower, supernatural, suspense, thriller, tokusatsu, vampire, yaoi, yuri
+    case action, adventure, boysLove, coTrang, comedy, demons, drama, ecchi, fantasy, game, harem, historical, horror, josei, kids, magic, martialArts, mecha, military, music, mystery, parody, police, psychological, romance, samurai, school, scifi, seinen, shoujo, shoujoAi, shounen, shounenAi, sliceOfLife, space, sports, superPower, supernatural, suspense, thriller, vampire, yaoi, yuri
     var displayName: String {
         switch self {
         case .action: return "Action"
         case .adventure: return "Adventure"
         case .boysLove: return "Boys Love"
-        case .cartoon: return "Cartoon"
         case .coTrang: return "Cổ Trang"
         case .comedy: return "Comedy"
-        case .dementia: return "Dementia"
         case .demons: return "Demons"
         case .drama: return "Drama"
         case .ecchi: return "Ecchi"
@@ -1142,7 +1323,6 @@ enum AnimeGenre: Hashable, CaseIterable {
         case .horror: return "Horror"
         case .josei: return "Josei"
         case .kids: return "Kids"
-        case .liveAction: return "Live Action"
         case .magic: return "Magic"
         case .martialArts: return "Martial Arts"
         case .mecha: return "Mecha"
@@ -1168,31 +1348,57 @@ enum AnimeGenre: Hashable, CaseIterable {
         case .supernatural: return "Supernatural"
         case .suspense: return "Suspense"
         case .thriller: return "Thriller"
-        case .tokusatsu: return "Tokusatsu"
         case .vampire: return "Vampire"
         case .yaoi: return "Yaoi"
         case .yuri: return "Yuri"
         }
     }
-    // TMDB genre ID nếu map được, nil nếu không
-    var tmdbGenreID: Int? {
+    // Tag AniList tương ứng
+    var anilistTag: String? {
         switch self {
-        case .action: return 10759  // Action & Adventure (TV)
-        case .adventure: return 10759
-        case .comedy: return 35
-        case .drama: return 18
-        case .fantasy: return 10765  // Sci-Fi & Fantasy (TV)
-        case .horror: return 9648  // Mystery (TMDB TV không có horror riêng; dùng Mystery tạm)
-        case .mystery: return 9648
-        case .romance: return 10749
-        case .scifi: return 10765
-        case .thriller: return 9648
-        case .suspense: return 9648
-        case .music: return 10402
-        case .historical: return 36
-        case .kids: return 10762
-        // Các tag còn lại không có genre TMDB chính xác -> nil
-        default: return nil
+        case .action: return "Action"
+        case .adventure: return "Adventure"
+        case .boysLove: return "Boys Love"
+        case .coTrang: return "Historical"
+        case .comedy: return "Comedy"
+        case .demons: return "Demons"
+        case .drama: return "Drama"
+        case .ecchi: return "Ecchi"
+        case .fantasy: return "Fantasy"
+        case .game: return "Game"
+        case .harem: return "Harem"
+        case .historical: return "Historical"
+        case .horror: return "Horror"
+        case .josei: return "Josei"
+        case .kids: return "Kids"
+        case .magic: return "Magic"
+        case .martialArts: return "Martial Arts"
+        case .mecha: return "Mecha"
+        case .military: return "Military"
+        case .music: return "Music"
+        case .mystery: return "Mystery"
+        case .parody: return "Parody"
+        case .police: return "Police"
+        case .psychological: return "Psychological"
+        case .romance: return "Romance"
+        case .samurai: return "Samurai"
+        case .school: return "School"
+        case .scifi: return "Sci-Fi"
+        case .seinen: return "Seinen"
+        case .shoujo: return "Shoujo"
+        case .shoujoAi: return "Girls Love"
+        case .shounen: return "Shounen"
+        case .shounenAi: return "Boys Love"
+        case .sliceOfLife: return "Slice of Life"
+        case .space: return "Space"
+        case .sports: return "Sports"
+        case .superPower: return "Super Power"
+        case .supernatural: return "Supernatural"
+        case .suspense: return "Thriller"
+        case .thriller: return "Thriller"
+        case .vampire: return "Vampire"
+        case .yaoi: return "Boys Love"
+        case .yuri: return "Girls Love"
         }
     }
 }
