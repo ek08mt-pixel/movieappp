@@ -22,6 +22,18 @@ struct SearchView: View {
     @StateObject private var voice = VoiceSearchManager()
     @State private var showVoice = false
 
+    // Bộ lọc Mad Libs
+    @State private var filterExpanded: Bool = true
+    @State private var filterType: FilterType = .all
+    @State private var filterCountries: Set<FilterCountry> = []
+    @State private var filterGenres: Set<FilterGenre> = []
+    @State private var filterYear: FilterYear = .all
+    @State private var filterActorText: String = ""
+    @State private var filterResults: [Movie] = []
+    @State private var filterLoading: Bool = false
+    @State private var filterError: String? = nil
+    @State private var filterHasRun: Bool = false
+
     enum SearchMode: String, CaseIterable { case movies = "Phim", actors = "Diễn viên" }
 
     var onSelectMovie: ((Movie) -> Void)?
@@ -196,9 +208,225 @@ struct SearchView: View {
             if searchMode == .movies {
                 recommendationSection
                 if focused && !recentSearches.isEmpty { recentSearchesSection }
+                if !focused { filterSection }
                 hotHitsSection
             } else {
                 trendingActorsSection
+            }
+        }
+    }
+
+    // MARK: - Bộ lọc Mad Libs
+    var filterSection: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            HStack {
+                Text("Bộ lọc").font(.system(size: 15, weight: .bold)).foregroundColor(.white)
+                Spacer()
+                Button {
+                    withAnimation(.easeInOut(duration: 0.2)) { filterExpanded.toggle() }
+                } label: {
+                    Text(filterExpanded ? "Thu gọn" : "Mở rộng")
+                        .font(.system(size: 12, weight: .medium))
+                        .foregroundColor(.white.opacity(0.75))
+                        .padding(.horizontal, 10).padding(.vertical, 5)
+                        .background(Capsule().fill(.white.opacity(0.08)))
+                        .overlay(Capsule().stroke(.white.opacity(0.15), lineWidth: 0.5))
+                }
+            }
+
+            if filterExpanded {
+                VStack(alignment: .leading, spacing: 10) {
+                    filterSentence
+                    filterActorField
+                    HStack(spacing: 10) {
+                        Spacer()
+                        Button { resetFilter() } label: {
+                            Text("Đặt lại")
+                                .font(.system(size: 12, weight: .semibold))
+                                .foregroundColor(.white.opacity(0.8))
+                                .padding(.horizontal, 14).padding(.vertical, 8)
+                                .background(Capsule().fill(.white.opacity(0.08)))
+                                .overlay(Capsule().stroke(.white.opacity(0.15), lineWidth: 0.5))
+                        }
+                        Button { Task { await runFilter() } } label: {
+                            HStack(spacing: 6) {
+                                if filterLoading {
+                                    ProgressView().tint(.black).scaleEffect(0.7)
+                                }
+                                Text("Xem kết quả")
+                                    .font(.system(size: 12, weight: .bold))
+                                    .foregroundColor(.black)
+                            }
+                            .padding(.horizontal, 16).padding(.vertical, 8)
+                            .background(Capsule().fill(.white))
+                        }
+                        .disabled(filterLoading)
+                    }
+                }
+                .padding(14)
+                .background(
+                    RoundedRectangle(cornerRadius: 18)
+                        .fill(.ultraThinMaterial.opacity(0.35))
+                        .overlay(RoundedRectangle(cornerRadius: 18).stroke(.white.opacity(0.12), lineWidth: 0.5))
+                )
+
+                if let err = filterError {
+                    Text(err)
+                        .font(.system(size: 11))
+                        .foregroundColor(.red.opacity(0.8))
+                        .padding(.horizontal, 4)
+                }
+
+                if filterHasRun && !filterResults.isEmpty {
+                    filterResultsGrid
+                } else if filterHasRun && filterResults.isEmpty && !filterLoading {
+                    Text("Không có phim nào khớp điều kiện.")
+                        .font(.system(size: 12))
+                        .foregroundColor(.gray)
+                        .padding(.horizontal, 4)
+                }
+            }
+        }
+        .padding(.horizontal, 16)
+        .padding(.top, 20)
+    }
+
+    var filterSentence: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack(spacing: 6) {
+                Text("Xem").font(.system(size: 13)).foregroundColor(.white.opacity(0.75))
+                chipType
+                Text("từ").font(.system(size: 13)).foregroundColor(.white.opacity(0.75))
+                chipCountries
+            }
+            HStack(spacing: 6) {
+                Text("thể loại").font(.system(size: 13)).foregroundColor(.white.opacity(0.75))
+                chipGenres
+                Text("phát hành").font(.system(size: 13)).foregroundColor(.white.opacity(0.75))
+                chipYear
+            }
+        }
+    }
+
+    var chipType: some View {
+        Menu {
+            ForEach(FilterType.allCases, id: \.self) { t in
+                Button {
+                    filterType = t
+                } label: {
+                    if filterType == t {
+                        Label(t.displayName, systemImage: "checkmark")
+                    } else {
+                        Text(t.displayName)
+                    }
+                }
+            }
+        } label: {
+            LiquidGlassChip(text: filterType.displayName, tint: Color(red: 0.35, green: 0.65, blue: 0.95))
+        }
+    }
+
+    var chipCountries: some View {
+        Menu {
+            ForEach(FilterCountry.allCases, id: \.self) { c in
+                Button {
+                    if filterCountries.contains(c) { filterCountries.remove(c) } else { filterCountries.insert(c) }
+                } label: {
+                    if filterCountries.contains(c) {
+                        Label(c.displayName, systemImage: "checkmark")
+                    } else {
+                        Text(c.displayName)
+                    }
+                }
+            }
+        } label: {
+            LiquidGlassChip(text: countryChipText, tint: Color(red: 0.65, green: 0.45, blue: 0.95))
+        }
+    }
+
+    var countryChipText: String {
+        if filterCountries.isEmpty { return "Tất cả" }
+        if filterCountries.count == 1 { return filterCountries.first!.displayName }
+        return "\(filterCountries.count) quốc gia"
+    }
+
+    var chipGenres: some View {
+        Menu {
+            ForEach(FilterGenre.allCases, id: \.self) { g in
+                Button {
+                    if filterGenres.contains(g) { filterGenres.remove(g) } else { filterGenres.insert(g) }
+                } label: {
+                    if filterGenres.contains(g) {
+                        Label(g.displayName, systemImage: "checkmark")
+                    } else {
+                        Text(g.displayName)
+                    }
+                }
+            }
+        } label: {
+            LiquidGlassChip(text: genreChipText, tint: Color(red: 0.95, green: 0.5, blue: 0.7))
+        }
+    }
+
+    var genreChipText: String {
+        if filterGenres.isEmpty { return "Tất cả" }
+        if filterGenres.count == 1 { return filterGenres.first!.displayName }
+        return "\(filterGenres.count) thể loại"
+    }
+
+    var chipYear: some View {
+        Menu {
+            ForEach(FilterYear.allCases, id: \.self) { y in
+                Button {
+                    filterYear = y
+                } label: {
+                    if filterYear == y {
+                        Label(y.displayName, systemImage: "checkmark")
+                    } else {
+                        Text(y.displayName)
+                    }
+                }
+            }
+        } label: {
+            LiquidGlassChip(text: filterYear.displayName, tint: Color(red: 0.95, green: 0.78, blue: 0.35))
+        }
+    }
+
+    var filterActorField: some View {
+        HStack(spacing: 8) {
+            Image(systemName: "person.fill").font(.system(size: 12)).foregroundColor(.white.opacity(0.5))
+            TextField("Diễn viên tham gia...", text: $filterActorText)
+                .textFieldStyle(.plain)
+                .font(.system(size: 13))
+                .foregroundColor(.white)
+                .autocorrectionDisabled(true)
+                .textInputAutocapitalization(.never)
+            if !filterActorText.isEmpty {
+                Button { filterActorText = "" } label: {
+                    Image(systemName: "xmark.circle.fill").foregroundColor(.white.opacity(0.4))
+                }
+            }
+        }
+        .padding(.horizontal, 12).padding(.vertical, 9)
+        .background(
+            RoundedRectangle(cornerRadius: 14)
+                .fill(.ultraThinMaterial.opacity(0.4))
+                .overlay(RoundedRectangle(cornerRadius: 14).stroke(.white.opacity(0.18), lineWidth: 0.6))
+        )
+    }
+
+    var filterResultsGrid: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Text("Kết quả (\(filterResults.count))")
+                .font(.system(size: 13, weight: .semibold))
+                .foregroundColor(.white.opacity(0.75))
+            LazyVGrid(columns: columns, spacing: 15) {
+                ForEach(filterResults) { movie in
+                    MovieCardView(movie: movie) {
+                        if let callback = onSelectMovie { callback(movie); dismiss() }
+                        else { selectedMovie = movie }
+                    }
+                }
             }
         }
     }
@@ -438,6 +666,310 @@ struct SearchView: View {
                 }
             } catch { print("Search actors error: \(error)") }
         }
+    }
+
+    // MARK: - Filter Functions
+    func resetFilter() {
+        filterType = .all
+        filterCountries = []
+        filterGenres = []
+        filterYear = .all
+        filterActorText = ""
+        filterResults = []
+        filterError = nil
+        filterHasRun = false
+    }
+
+    func runFilter() async {
+        filterLoading = true
+        filterError = nil
+        filterHasRun = true
+        defer { filterLoading = false }
+
+        var actorId: Int? = nil
+        let trimmedActor = filterActorText.trimmingCharacters(in: .whitespacesAndNewlines)
+        if !trimmedActor.isEmpty {
+            actorId = await findPersonID(name: trimmedActor)
+            if actorId == nil {
+                await MainActor.run {
+                    filterResults = []
+                    filterError = "Không tìm thấy diễn viên: \(trimmedActor)"
+                }
+                return
+            }
+        }
+
+        var combined: [Movie] = []
+        let types: [FilterType]
+        if filterType == .all {
+            types = [.movie, .tv]
+        } else if filterType == .anime {
+            types = [.anime]
+        } else {
+            types = [filterType]
+        }
+
+        for t in types {
+            let movies = await discoverMovies(type: t, actorId: actorId)
+            combined.append(contentsOf: movies)
+        }
+
+        // Loại trùng id
+        var seen = Set<Int>()
+        let unique = combined.filter { seen.insert($0.id).inserted }
+
+        await MainActor.run {
+            filterResults = unique
+        }
+    }
+
+    func findPersonID(name: String) async -> Int? {
+        let query = name.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) ?? name
+        let urlString = "https://api.themoviedb.org/3/search/person?api_key=b6be36c1c5788565fec6a24811e7cc9b&language=vi-VN&query=\(query)"
+        guard let url = URL(string: urlString) else { return nil }
+        do {
+            let (data, _) = try await URLSession.shared.data(from: url)
+            struct PersonResponse: Codable { let results: [PersonResult] }
+            struct PersonResult: Codable { let id: Int }
+            let response = try JSONDecoder().decode(PersonResponse.self, from: data)
+            return response.results.first?.id
+        } catch {
+            print("Find person error: \(error)")
+            return nil
+        }
+    }
+
+    func discoverMovies(type: FilterType, actorId: Int?) async -> [Movie] {
+        var base = "https://api.themoviedb.org/3/discover/"
+        let isTV: Bool
+        switch type {
+        case .movie: base += "movie"; isTV = false
+        case .tv: base += "tv"; isTV = true
+        case .anime: base += "tv"; isTV = true
+        case .all: base += "movie"; isTV = false
+        }
+        var params: [String] = [
+            "api_key=b6be36c1c5788565fec6a24811e7cc9b",
+            "language=vi-VN",
+            "sort_by=popularity.desc",
+            "vote_count.gte=20",
+            "page=1"
+        ]
+        if type == .anime {
+            params.append("with_genres=16")
+            params.append("with_origin_country=JP")
+        } else {
+            if !filterGenres.isEmpty {
+                let ids = filterGenres.map { String($0.tmdbID) }.joined(separator: ",")
+                params.append("with_genres=\(ids)")
+            }
+            if !filterCountries.isEmpty {
+                let codes = filterCountries.map { $0.code }.joined(separator: ",")
+                params.append("with_origin_country=\(codes)")
+            }
+        }
+        if let aid = actorId {
+            params.append("with_people=\(aid)")
+        }
+        switch filterYear {
+        case .all: break
+        case .before2020: params.append("primary_release_date.lte=2019-12-31")
+        case .specific(let y):
+            if isTV {
+                params.append("first_air_date_year=\(y)")
+            } else {
+                params.append("primary_release_year=\(y)")
+            }
+        }
+        let urlString = base + "?" + params.joined(separator: "&")
+        guard let url = URL(string: urlString) else { return [] }
+        do {
+            let (data, _) = try await URLSession.shared.data(from: url)
+            if isTV {
+                struct Resp: Codable { let results: [TVResult] }
+                struct TVResult: Codable {
+                    let id: Int; let name: String?; let overview: String?
+                    let poster_path: String?; let backdrop_path: String?
+                    let vote_average: Double?; let first_air_date: String?
+                    let genre_ids: [Int]?; let popularity: Double?
+                    let vote_count: Int?; let original_language: String?
+                }
+                let response = try JSONDecoder().decode(Resp.self, from: data)
+                return response.results.map { m in
+                    Movie(id: m.id, title: m.name ?? "Unknown", overview: m.overview ?? "", posterPath: m.poster_path, backdropPath: m.backdrop_path, voteAverage: m.vote_average ?? 0, releaseDate: m.first_air_date, genreIds: m.genre_ids, originalTitle: m.name, popularity: m.popularity, voteCount: m.vote_count, adult: false, originalLanguage: m.original_language, mediaType: "tv")
+                }
+            } else {
+                struct Resp: Codable { let results: [MovieResult] }
+                struct MovieResult: Codable {
+                    let id: Int; let title: String?; let overview: String?
+                    let poster_path: String?; let backdrop_path: String?
+                    let vote_average: Double?; let release_date: String?
+                    let genre_ids: [Int]?; let popularity: Double?
+                    let vote_count: Int?; let original_language: String?
+                }
+                let response = try JSONDecoder().decode(Resp.self, from: data)
+                return response.results.map { m in
+                    Movie(id: m.id, title: m.title ?? "Unknown", overview: m.overview ?? "", posterPath: m.poster_path, backdropPath: m.backdrop_path, voteAverage: m.vote_average ?? 0, releaseDate: m.release_date, genreIds: m.genre_ids, originalTitle: m.title, popularity: m.popularity, voteCount: m.vote_count, adult: false, originalLanguage: m.original_language, mediaType: "movie")
+                }
+            }
+        } catch {
+            print("Discover error: \(error)")
+            return []
+        }
+    }
+}
+
+// MARK: - Filter Models
+enum FilterType: Hashable {
+    case all, movie, tv, anime
+    var displayName: String {
+        switch self {
+        case .all: return "Tất cả"
+        case .movie: return "Phim lẻ"
+        case .tv: return "Phim bộ"
+        case .anime: return "Anime"
+        }
+    }
+}
+
+enum FilterCountry: Hashable, CaseIterable {
+    case kr, cn, jp, us, vn, th
+    var code: String {
+        switch self {
+        case .kr: return "KR"
+        case .cn: return "CN"
+        case .jp: return "JP"
+        case .us: return "US"
+        case .vn: return "VN"
+        case .th: return "TH"
+        }
+    }
+    var displayName: String {
+        switch self {
+        case .kr: return "Hàn Quốc"
+        case .cn: return "Trung Quốc"
+        case .jp: return "Nhật Bản"
+        case .us: return "Mỹ"
+        case .vn: return "Việt Nam"
+        case .th: return "Thái Lan"
+        }
+    }
+}
+
+enum FilterGenre: Hashable, CaseIterable {
+    case action, romance, horror, comedy, animation, scifi, documentary, mystery, adventure, drama
+    var tmdbID: Int {
+        switch self {
+        case .action: return 28
+        case .romance: return 10749
+        case .horror: return 27
+        case .comedy: return 35
+        case .animation: return 16
+        case .scifi: return 878
+        case .documentary: return 99
+        case .mystery: return 9648
+        case .adventure: return 12
+        case .drama: return 18
+        }
+    }
+    var displayName: String {
+        switch self {
+        case .action: return "Hành động"
+        case .romance: return "Tình cảm"
+        case .horror: return "Kinh dị"
+        case .comedy: return "Hài"
+        case .animation: return "Hoạt hình"
+        case .scifi: return "Viễn tưởng"
+        case .documentary: return "Tài liệu"
+        case .mystery: return "Bí ẩn"
+        case .adventure: return "Phiêu lưu"
+        case .drama: return "Chính kịch"
+        }
+    }
+}
+
+enum FilterYear: Hashable {
+    case all
+    case before2020
+    case specific(Int)
+    static var allCases: [FilterYear] {
+        var arr: [FilterYear] = [.all, .before2020]
+        for y in stride(from: 2026, through: 2020, by: -1) {
+            arr.append(.specific(y))
+        }
+        return arr
+    }
+    var displayName: String {
+        switch self {
+        case .all: return "Tất cả"
+        case .before2020: return "Trước 2020"
+        case .specific(let y): return "\(y)"
+        }
+    }
+}
+
+// MARK: - Liquid Glass Chip
+struct LiquidGlassChip: View {
+    let text: String
+    let tint: Color
+
+    var body: some View {
+        ZStack {
+            // Thân kính trong suốt
+            Capsule()
+                .fill(
+                    LinearGradient(
+                        colors: [
+                            tint.opacity(0.28),
+                            tint.opacity(0.10),
+                            Color.white.opacity(0.05)
+                        ],
+                        startPoint: .topLeading,
+                        endPoint: .bottomTrailing
+                    )
+                )
+                .background(
+                    Capsule().fill(.ultraThinMaterial.opacity(0.5))
+                )
+            // Highlight giọt nước ở cạnh trên
+            Capsule()
+                .fill(
+                    LinearGradient(
+                        colors: [Color.white.opacity(0.55), Color.white.opacity(0.0)],
+                        startPoint: .top,
+                        endPoint: .center
+                    )
+                )
+                .blendMode(.screen)
+                .padding(.top, 0.5)
+                .padding(.horizontal, 4)
+                .frame(height: 10)
+                .frame(maxHeight: .infinity, alignment: .top)
+                .allowsHitTesting(false)
+            // Viền giọt nước
+            Capsule()
+                .stroke(
+                    LinearGradient(
+                        colors: [
+                            Color.white.opacity(0.75),
+                            tint.opacity(0.55),
+                            Color.white.opacity(0.15)
+                        ],
+                        startPoint: .topLeading,
+                        endPoint: .bottomTrailing
+                    ),
+                    lineWidth: 0.9
+                )
+            Text(text)
+                .font(.system(size: 12, weight: .semibold))
+                .foregroundColor(.white)
+                .lineLimit(1)
+                .padding(.horizontal, 10)
+                .padding(.vertical, 5)
+        }
+        .fixedSize(horizontal: true, vertical: false)
+        .shadow(color: tint.opacity(0.35), radius: 6, x: 0, y: 3)
+        .shadow(color: .black.opacity(0.25), radius: 2, x: 0, y: 1)
     }
 }
 
