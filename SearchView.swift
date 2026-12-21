@@ -820,7 +820,7 @@ struct SearchView: View {
 }
 
 // MARK: - Filter Models
-enum FilterType: Hashable {
+enum FilterType: Hashable, CaseIterable {
     case all, movie, tv, anime
     var displayName: String {
         switch self {
