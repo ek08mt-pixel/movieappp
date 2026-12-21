@@ -27,6 +27,7 @@ struct SearchView: View {
     @State private var filterType: FilterType = .all
     @State private var filterCountries: Set<FilterCountry> = []
     @State private var filterGenres: Set<FilterGenre> = []
+    @State private var filterAnimeGenres: Set<AnimeGenre> = []
     @State private var filterYear: FilterYear = .all
     @State private var filterActorText: String = ""
     @State private var filterResults: [Movie] = []
@@ -35,6 +36,7 @@ struct SearchView: View {
     @State private var filterHasRun: Bool = false
     @State private var activeDropdown: DropdownKind? = nil
     @State private var yearInputText: String = ""
+    @State private var showHotHits: Bool = true
 
     enum SearchMode: String, CaseIterable { case movies = "Phim", actors = "Diễn viên" }
 
@@ -220,7 +222,7 @@ struct SearchView: View {
                 recommendationSection
                 if focused && !recentSearches.isEmpty { recentSearchesSection }
                 if !focused { filterSection }
-                if !(filterHasRun && !filterResults.isEmpty) {
+                if !focused && showHotHits {
                     hotHitsSection
                 }
             } else {
@@ -237,6 +239,11 @@ struct SearchView: View {
                 Spacer()
                 Button {
                     withAnimation(.easeInOut(duration: 0.2)) { filterExpanded.toggle() }
+                    if filterExpanded {
+                        showHotHits = true
+                    } else {
+                        showHotHits = true
+                    }
                 } label: {
                     Text(filterExpanded ? "Thu gọn" : "Mở rộng")
                         .font(.system(size: 12, weight: .medium))
@@ -349,16 +356,26 @@ struct SearchView: View {
     }
 
     var genreChipText: String {
-        if filterGenres.isEmpty { return "Tất cả" }
-        if filterGenres.count == 1 { return filterGenres.first!.displayName }
-        return "\(filterGenres.count) thể loại"
+        if filterType == .anime {
+            if filterAnimeGenres.isEmpty { return "Tất cả" }
+            if filterAnimeGenres.count == 1 { return filterAnimeGenres.first!.displayName }
+            return "\(filterAnimeGenres.count) thể loại"
+        } else {
+            if filterGenres.isEmpty { return "Tất cả" }
+            if filterGenres.count == 1 { return filterGenres.first!.displayName }
+            return "\(filterGenres.count) thể loại"
+        }
     }
 
     var chipYear: some View {
-        Button { activeDropdown = .year } label: {
-            LiquidGlassChip(text: filterYear.displayName, tint: Color(red: 0.95, green: 0.78, blue: 0.35))
+        HStack {
+            Spacer(minLength: 0)
+            Button { activeDropdown = .year } label: {
+                LiquidGlassChip(text: filterYear.displayName, tint: Color(red: 0.95, green: 0.78, blue: 0.35))
+            }
+            .buttonStyle(.plain)
+            Spacer(minLength: 0)
         }
-        .buttonStyle(.plain)
     }
 
     @ViewBuilder
@@ -368,9 +385,6 @@ struct SearchView: View {
                 .onTapGesture { activeDropdown = nil }
             VStack(spacing: 0) {
                 HStack {
-                    Text(dropdownTitle(kind))
-                        .font(.system(size: 14, weight: .bold))
-                        .foregroundColor(.white)
                     Spacer()
                     Button { activeDropdown = nil } label: {
                         Image(systemName: "xmark")
@@ -380,7 +394,7 @@ struct SearchView: View {
                             .background(Circle().fill(.white.opacity(0.08)))
                     }
                 }
-                .padding(.horizontal, 14).padding(.vertical, 10)
+                .padding(.horizontal, 14).padding(.top, 10).padding(.bottom, 4)
                 Divider().background(Color.white.opacity(0.1))
                 dropdownContent(kind)
             }
@@ -395,70 +409,76 @@ struct SearchView: View {
         .zIndex(200)
     }
 
-    func dropdownTitle(_ kind: DropdownKind) -> String {
-        switch kind {
-        case .type: return "Loại phim"
-        case .country: return "Quốc gia"
-        case .genre: return "Thể loại"
-        case .year: return "Năm phát hành"
-        }
-    }
-
     @ViewBuilder
     func dropdownContent(_ kind: DropdownKind) -> some View {
         switch kind {
         case .type:
-            ScrollView {
+            ScrollView(showsIndicators: false) {
                 VStack(spacing: 0) {
                     ForEach(FilterType.allCases, id: \.self) { t in
-                        dropdownRow(text: t.displayName, selected: filterType == t, multi: false) {
+                        dropdownRow(text: t.displayName, selected: filterType == t) {
                             filterType = t
+                            // Reset thể loại khi đổi loại phim
+                            filterGenres = []
+                            filterAnimeGenres = []
                             activeDropdown = nil
                         }
                     }
                 }
             }
         case .country:
-            ScrollView {
+            ScrollView(showsIndicators: false) {
                 VStack(spacing: 0) {
-                    dropdownRow(text: "Tất cả", selected: filterCountries.isEmpty, multi: false) {
+                    dropdownRow(text: "Tất cả", selected: filterCountries.isEmpty) {
                         filterCountries = []
                         activeDropdown = nil
                     }
                     ForEach(FilterCountry.allCases, id: \.self) { c in
-                        dropdownRow(text: c.displayName, selected: filterCountries.contains(c), multi: true) {
+                        dropdownRow(text: c.displayName, selected: filterCountries.contains(c)) {
                             if filterCountries.contains(c) { filterCountries.remove(c) } else { filterCountries.insert(c) }
                         }
                     }
                 }
             }
         case .genre:
-            ScrollView {
+            ScrollView(showsIndicators: false) {
                 VStack(spacing: 0) {
-                    dropdownRow(text: "Tất cả", selected: filterGenres.isEmpty, multi: false) {
-                        filterGenres = []
-                        activeDropdown = nil
-                    }
-                    ForEach(FilterGenre.allCases, id: \.self) { g in
-                        dropdownRow(text: g.displayName, selected: filterGenres.contains(g), multi: true) {
-                            if filterGenres.contains(g) { filterGenres.remove(g) } else { filterGenres.insert(g) }
+                    if filterType == .anime {
+                        dropdownRow(text: "Tất cả", selected: filterAnimeGenres.isEmpty) {
+                            filterAnimeGenres = []
+                            activeDropdown = nil
+                        }
+                        ForEach(AnimeGenre.allCases, id: \.self) { g in
+                            dropdownRow(text: g.displayName, selected: filterAnimeGenres.contains(g)) {
+                                if filterAnimeGenres.contains(g) { filterAnimeGenres.remove(g) } else { filterAnimeGenres.insert(g) }
+                            }
+                        }
+                    } else {
+                        dropdownRow(text: "Tất cả", selected: filterGenres.isEmpty) {
+                            filterGenres = []
+                            activeDropdown = nil
+                        }
+                        ForEach(FilterGenre.allCases, id: \.self) { g in
+                            dropdownRow(text: g.displayName, selected: filterGenres.contains(g)) {
+                                if filterGenres.contains(g) { filterGenres.remove(g) } else { filterGenres.insert(g) }
+                            }
                         }
                     }
                 }
             }
         case .year:
-            ScrollView {
+            ScrollView(showsIndicators: false) {
                 VStack(spacing: 0) {
-                    dropdownRow(text: "Tất cả", selected: filterYear == .all, multi: false) {
+                    dropdownRow(text: "Tất cả", selected: filterYear == .all) {
                         filterYear = .all
                         activeDropdown = nil
                     }
-                    dropdownRow(text: "Trước 2000", selected: filterYear == .before2000, multi: false) {
+                    dropdownRow(text: "Trước 2000", selected: filterYear == .before2000) {
                         filterYear = .before2000
                         activeDropdown = nil
                     }
                     ForEach(yearList(), id: \.self) { y in
-                        dropdownRow(text: "\(y)", selected: filterYear == .specific(y), multi: false) {
+                        dropdownRow(text: "\(y)", selected: filterYear == .specific(y)) {
                             filterYear = .specific(y)
                             activeDropdown = nil
                         }
@@ -498,7 +518,7 @@ struct SearchView: View {
     }
 
     @ViewBuilder
-    func dropdownRow(text: String, selected: Bool, multi: Bool, action: @escaping () -> Void) -> some View {
+    func dropdownRow(text: String, selected: Bool, action: @escaping () -> Void) -> some View {
         Button(action: action) {
             HStack {
                 Text(text)
@@ -797,18 +817,21 @@ struct SearchView: View {
         filterType = .all
         filterCountries = []
         filterGenres = []
+        filterAnimeGenres = []
         filterYear = .all
         filterActorText = ""
         filterResults = []
         filterError = nil
         filterHasRun = false
         yearInputText = ""
+        showHotHits = true
     }
 
     func hasAnyCondition() -> Bool {
         if filterType != .all { return true }
         if !filterCountries.isEmpty { return true }
         if !filterGenres.isEmpty { return true }
+        if !filterAnimeGenres.isEmpty { return true }
         if filterYear != .all { return true }
         if !filterActorText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { return true }
         return false
@@ -824,6 +847,7 @@ struct SearchView: View {
         filterLoading = true
         filterError = nil
         filterHasRun = true
+        showHotHits = false
         defer { filterLoading = false }
 
         var actorId: Int? = nil
@@ -896,12 +920,13 @@ struct SearchView: View {
             "page=1"
         ]
         if type == .anime {
-            // Anime: phải là animation (16), AND với các thể loại đã chọn (dấu |)
-            if filterGenres.isEmpty {
+            // Anime: phải là animation (16)
+            let animeGenreIDs = filterAnimeGenres.compactMap { $0.tmdbGenreID }
+            if animeGenreIDs.isEmpty {
                 params.append("with_genres=16")
             } else {
-                let ids = filterGenres.map { String($0.tmdbID) }.joined(separator: "|")
-                params.append("with_genres=16|\(ids)")
+                let ids = animeGenreIDs.map { String($0) }.joined(separator: ",")
+                params.append("with_genres=16,\(ids)")
             }
             params.append("with_origin_country=JP")
         } else {
@@ -989,7 +1014,7 @@ enum FilterType: Hashable, CaseIterable {
 }
 
 enum FilterCountry: Hashable, CaseIterable {
-            case kr, cn, jp, us, vn, th, gb, fr, de, it, es, india, au, ca, ru, mx, br, ph, id, tw, hk
+    case kr, cn, jp, us, vn, th, gb, fr, de, it, es, india, au, ca, ru, mx, br, ph, id, tw, hk
     var code: String {
         switch self {
         case .kr: return "KR"
@@ -1088,6 +1113,86 @@ enum FilterGenre: Hashable, CaseIterable {
         case .thriller: return "Gây cấn"
         case .war: return "Chiến tranh"
         case .western: return "Miền Tây"
+        }
+    }
+}
+
+// Anime genres - 50 tag như user liệt kê.
+// Chỉ các tag có tmdbGenreID != nil mới lọc được qua TMDB API.
+// Các tag không map được (tmdbGenreID == nil) vẫn hiện trong dropdown
+// nhưng chọn không thu hẹp kết quả.
+enum AnimeGenre: Hashable, CaseIterable {
+    case action, adventure, boysLove, cartoon, coTrang, comedy, dementia, demons, drama, ecchi, fantasy, game, harem, historical, horror, josei, kids, liveAction, magic, martialArts, mecha, military, music, mystery, parody, police, psychological, romance, samurai, school, scifi, seinen, shoujo, shoujoAi, shounen, shounenAi, sliceOfLife, space, sports, superPower, supernatural, suspense, thriller, tokusatsu, vampire, yaoi, yuri
+    var displayName: String {
+        switch self {
+        case .action: return "Action"
+        case .adventure: return "Adventure"
+        case .boysLove: return "Boys Love"
+        case .cartoon: return "Cartoon"
+        case .coTrang: return "Cổ Trang"
+        case .comedy: return "Comedy"
+        case .dementia: return "Dementia"
+        case .demons: return "Demons"
+        case .drama: return "Drama"
+        case .ecchi: return "Ecchi"
+        case .fantasy: return "Fantasy"
+        case .game: return "Game"
+        case .harem: return "Harem"
+        case .historical: return "Historical"
+        case .horror: return "Horror"
+        case .josei: return "Josei"
+        case .kids: return "Kids"
+        case .liveAction: return "Live Action"
+        case .magic: return "Magic"
+        case .martialArts: return "Martial Arts"
+        case .mecha: return "Mecha"
+        case .military: return "Military"
+        case .music: return "Music"
+        case .mystery: return "Mystery"
+        case .parody: return "Parody"
+        case .police: return "Police"
+        case .psychological: return "Psychological"
+        case .romance: return "Romance"
+        case .samurai: return "Samurai"
+        case .school: return "School"
+        case .scifi: return "Sci-Fi"
+        case .seinen: return "Seinen"
+        case .shoujo: return "Shoujo"
+        case .shoujoAi: return "Shoujo Ai"
+        case .shounen: return "Shounen"
+        case .shounenAi: return "Shounen Ai"
+        case .sliceOfLife: return "Slice of Life"
+        case .space: return "Space"
+        case .sports: return "Sports"
+        case .superPower: return "Super Power"
+        case .supernatural: return "Supernatural"
+        case .suspense: return "Suspense"
+        case .thriller: return "Thriller"
+        case .tokusatsu: return "Tokusatsu"
+        case .vampire: return "Vampire"
+        case .yaoi: return "Yaoi"
+        case .yuri: return "Yuri"
+        }
+    }
+    // TMDB genre ID nếu map được, nil nếu không
+    var tmdbGenreID: Int? {
+        switch self {
+        case .action: return 10759  // Action & Adventure (TV)
+        case .adventure: return 10759
+        case .comedy: return 35
+        case .drama: return 18
+        case .fantasy: return 10765  // Sci-Fi & Fantasy (TV)
+        case .horror: return 9648  // Mystery (TMDB TV không có horror riêng; dùng Mystery tạm)
+        case .mystery: return 9648
+        case .romance: return 10749
+        case .scifi: return 10765
+        case .thriller: return 9648
+        case .suspense: return 9648
+        case .music: return 10402
+        case .historical: return 36
+        case .kids: return 10762
+        // Các tag còn lại không có genre TMDB chính xác -> nil
+        default: return nil
         }
     }
 }
