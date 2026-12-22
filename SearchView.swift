@@ -38,6 +38,7 @@ struct SearchView: View {
     @State private var activeDropdown: DropdownKind? = nil
     @State private var yearInputText: String = ""
     @State private var showHotHits: Bool = true
+    @State private var filterTask: Task<Void, Never>? = nil
 
     enum SearchMode: String, CaseIterable { case movies = "Phim", actors = "Diễn viên" }
 
@@ -271,7 +272,7 @@ struct SearchView: View {
                                 .background(Capsule().fill(.white.opacity(0.08)))
                                 .overlay(Capsule().stroke(.white.opacity(0.15), lineWidth: 0.5))
                         }
-                        Button { Task { await runFilter() } } label: {
+                        Button { startFilter() } label: {
                             HStack(spacing: 6) {
                                 if filterLoading {
                                     ProgressView().tint(.black).scaleEffect(0.7)
@@ -288,10 +289,51 @@ struct SearchView: View {
                 }
                 .padding(14)
                 .background(
-                    RoundedRectangle(cornerRadius: 18)
-                        .fill(.ultraThinMaterial.opacity(0.35))
-                        .overlay(RoundedRectangle(cornerRadius: 18).stroke(.white.opacity(0.12), lineWidth: 0.5))
+                    ZStack {
+                        RoundedRectangle(cornerRadius: 18)
+                            .fill(.ultraThinMaterial.opacity(0.35))
+                        RoundedRectangle(cornerRadius: 18)
+                            .fill(
+                                LinearGradient(
+                                    colors: [
+                                        Color.white.opacity(0.10),
+                                        Color.white.opacity(0.02),
+                                        Color.clear
+                                    ],
+                                    startPoint: .topLeading,
+                                    endPoint: .bottomTrailing
+                                )
+                            )
+                        RoundedRectangle(cornerRadius: 18)
+                            .fill(
+                                LinearGradient(
+                                    colors: [Color.white.opacity(0.35), Color.white.opacity(0.0)],
+                                    startPoint: .top,
+                                    endPoint: .center
+                                )
+                            )
+                            .blendMode(.screen)
+                            .frame(height: 12)
+                            .frame(maxHeight: .infinity, alignment: .top)
+                            .padding(.horizontal, 14)
+                            .allowsHitTesting(false)
+                        RoundedRectangle(cornerRadius: 18)
+                            .stroke(
+                                LinearGradient(
+                                    colors: [
+                                        Color.white.opacity(0.55),
+                                        Color.white.opacity(0.15),
+                                        Color.white.opacity(0.05)
+                                    ],
+                                    startPoint: .topLeading,
+                                    endPoint: .bottomTrailing
+                                ),
+                                lineWidth: 0.9
+                            )
+                    }
                 )
+                .shadow(color: .black.opacity(0.35), radius: 14, x: 0, y: 6)
+                .shadow(color: Color.white.opacity(0.08), radius: 1, x: 0, y: -1)
 
                 if filterLoading && !filterLoadingText.isEmpty {
                     HStack(spacing: 8) {
@@ -312,7 +354,7 @@ struct SearchView: View {
 
                 if filterHasRun && !filterResults.isEmpty {
                     filterResultsGrid
-                } else if filterHasRun && filterResults.isEmpty && !filterLoading {
+                } else if filterHasRun && filterResults.isEmpty && !filterLoading && filterError == nil {
                     Text("Không có phim nào khớp điều kiện.")
                         .font(.system(size: 12))
                         .foregroundColor(.gray)
@@ -828,6 +870,8 @@ struct SearchView: View {
 
     // MARK: - Filter Functions
     func resetFilter() {
+        filterTask?.cancel()
+        filterTask = nil
         filterType = .all
         filterCountries = []
         filterGenres = []
@@ -839,6 +883,8 @@ struct SearchView: View {
         filterHasRun = false
         yearInputText = ""
         showHotHits = true
+        filterLoading = false
+        filterLoadingText = ""
     }
 
     func hasAnyCondition() -> Bool {
@@ -851,22 +897,31 @@ struct SearchView: View {
         return false
     }
 
-    func runFilter() async {
+    func startFilter() {
+        // Cancel task cũ nếu có
+        filterTask?.cancel()
+        filterError = nil
         guard hasAnyCondition() else {
-            filterError = "bạn chưa set bộ lọc"
+            filterError = "Vui lòng chọn điều kiện lọc"
             filterHasRun = false
             filterResults = []
             return
         }
         filterLoading = true
-        filterError = nil
         filterHasRun = true
         showHotHits = false
-        defer {
-            filterLoading = false
-            filterLoadingText = ""
+        filterTask = Task {
+            await runFilter()
+            if !Task.isCancelled {
+                await MainActor.run {
+                    filterLoading = false
+                    filterLoadingText = ""
+                }
+            }
         }
+    }
 
+    func runFilter() async {
         if filterType == .anime {
             await runAnimeFilter()
             return
@@ -894,6 +949,7 @@ struct SearchView: View {
         }
 
         for t in types {
+            if Task.isCancelled { return }
             let movies = await discoverMovies(type: t, actorId: actorId)
             combined.append(contentsOf: movies)
         }
@@ -901,6 +957,7 @@ struct SearchView: View {
         var seen = Set<Int>()
         let unique = combined.filter { seen.insert($0.id).inserted }
 
+        if Task.isCancelled { return }
         await MainActor.run {
             filterResults = unique
         }
@@ -910,7 +967,6 @@ struct SearchView: View {
     func runAnimeFilter() async {
         await MainActor.run { filterLoadingText = "Đang tìm anime..." }
 
-        // Lấy tag AniList đã chọn
         let anilistTags = filterAnimeGenres.compactMap { $0.anilistTag }
         let year: Int? = {
             if case .specific(let y) = filterYear { return y }
@@ -918,6 +974,7 @@ struct SearchView: View {
         }()
 
         let animeList = await fetchAniList(tags: anilistTags, year: year)
+        if Task.isCancelled { return }
 
         await MainActor.run { filterLoadingText = "Đang tải thông tin phim..." }
 
@@ -925,16 +982,16 @@ struct SearchView: View {
         var seen = Set<Int>()
 
         for anime in animeList {
-            // Map sang TMDB
+            if Task.isCancelled { return }
             if let tmdbMovie = await mapAniListToTMDB(anime: anime) {
                 if seen.insert(tmdbMovie.id).inserted {
                     mapped.append(tmdbMovie)
                 }
             }
-            // Throttle 100ms giữa các request TMDB
             try? await Task.sleep(nanoseconds: 100_000_000)
         }
 
+        if Task.isCancelled { return }
         await MainActor.run {
             filterResults = mapped
         }
@@ -964,15 +1021,6 @@ struct SearchView: View {
         let year: Int?
         let month: Int?
         let day: Int?
-    }
-    struct AniListResponse: Codable {
-        let data: AniListData?
-    }
-    struct AniListData: Codable {
-        let Page: AniListPage?
-    }
-    struct AniListPage: Codable {
-        let media: [AniListMedia]?
     }
 
     func fetchAniList(tags: [String], year: Int?) async -> [AniListMedia] {
@@ -1096,6 +1144,42 @@ struct SearchView: View {
         }
     }
 
+    // MARK: - TMDB request có retry khi 429
+    func tmdbGetData(url: URL) async -> Data? {
+        for attempt in 0..<2 {
+            do {
+                let (data, response) = try await URLSession.shared.data(from: url)
+                if let http = response as? HTTPURLResponse {
+                    if http.statusCode == 429 {
+                        print("TMDB 429 rate limit, attempt \(attempt + 1)")
+                        if attempt == 0 {
+                            try? await Task.sleep(nanoseconds: 1_500_000_000)
+                            continue
+                        } else {
+                            await MainActor.run {
+                                filterError = "TMDB đang giới hạn tốc độ, vui lòng thử lại sau vài giây"
+                            }
+                            return nil
+                        }
+                    }
+                    if http.statusCode >= 400 {
+                        print("TMDB HTTP \(http.statusCode)")
+                        return nil
+                    }
+                }
+                return data
+            } catch {
+                print("TMDB request error: \(error)")
+                if attempt == 0 {
+                    try? await Task.sleep(nanoseconds: 800_000_000)
+                    continue
+                }
+                return nil
+            }
+        }
+        return nil
+    }
+
     func discoverMovies(type: FilterType, actorId: Int?) async -> [Movie] {
         var base = "https://api.themoviedb.org/3/discover/"
         let isTV: Bool
@@ -1112,7 +1196,7 @@ struct SearchView: View {
             "api_key=b6be36c1c5788565fec6a24811e7cc9b",
             "language=vi-VN",
             "sort_by=popularity.desc",
-            "vote_count.gte=20",
+            "vote_count.gte=10",
             "page=1"
         ]
         if type != .anime {
@@ -1147,8 +1231,11 @@ struct SearchView: View {
         }
         let urlString = base + "?" + params.joined(separator: "&")
         guard let url = URL(string: urlString) else { return [] }
+        guard let data = await tmdbGetData(url: url) else {
+            print("Discover returned nil for URL: \(urlString)")
+            return []
+        }
         do {
-            let (data, _) = try await URLSession.shared.data(from: url)
             if isTV {
                 struct Resp: Codable { let results: [TVResult] }
                 struct TVResult: Codable {
@@ -1177,7 +1264,7 @@ struct SearchView: View {
                 }
             }
         } catch {
-            print("Discover error: \(error)")
+            print("Discover decode error: \(error)")
             return []
         }
     }
@@ -1200,16 +1287,17 @@ enum FilterType: Hashable, CaseIterable {
 }
 
 enum FilterCountry: Hashable, CaseIterable {
-    case kr, cn, jp, us, vn, th, gb, fr, de, it, es, india, au, ca, ru, mx, br, ph, id, tw, hk
+    case kr, cn, jp, us, usuk, gb, vn, th, fr, de, it, es, india, au, ca, ru, mx, br, ph, id, tw, hk
     var code: String {
         switch self {
         case .kr: return "KR"
         case .cn: return "CN"
         case .jp: return "JP"
         case .us: return "US"
+        case .usuk: return "US,GB"
+        case .gb: return "GB"
         case .vn: return "VN"
         case .th: return "TH"
-        case .gb: return "GB"
         case .fr: return "FR"
         case .de: return "DE"
         case .it: return "IT"
@@ -1232,9 +1320,10 @@ enum FilterCountry: Hashable, CaseIterable {
         case .cn: return "Trung Quốc"
         case .jp: return "Nhật Bản"
         case .us: return "Mỹ"
+        case .usuk: return "US / UK"
+        case .gb: return "Anh"
         case .vn: return "Việt Nam"
         case .th: return "Thái Lan"
-        case .gb: return "Anh"
         case .fr: return "Pháp"
         case .de: return "Đức"
         case .it: return "Ý"
@@ -1303,7 +1392,6 @@ enum FilterGenre: Hashable, CaseIterable {
     }
 }
 
-// Anime genres - 43 tag AniList (đã bỏ Cartoon, Dementia, Live Action, Tokusatsu)
 enum AnimeGenre: Hashable, CaseIterable {
     case action, adventure, boysLove, coTrang, comedy, demons, drama, ecchi, fantasy, game, harem, historical, horror, josei, kids, magic, martialArts, mecha, military, music, mystery, parody, police, psychological, romance, samurai, school, scifi, seinen, shoujo, shoujoAi, shounen, shounenAi, sliceOfLife, space, sports, superPower, supernatural, suspense, thriller, vampire, yaoi, yuri
     var displayName: String {
@@ -1353,7 +1441,6 @@ enum AnimeGenre: Hashable, CaseIterable {
         case .yuri: return "Yuri"
         }
     }
-    // Tag AniList tương ứng
     var anilistTag: String? {
         switch self {
         case .action: return "Action"
