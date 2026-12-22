@@ -965,37 +965,38 @@ struct SearchView: View {
 
     // MARK: - Anime Filter via AniList + TMDB mapping
     func runAnimeFilter() async {
-        await MainActor.run { filterLoadingText = "Đang tìm anime..." }
+    await MainActor.run { filterLoadingText = "Đang tìm anime..." }
 
-        let anilistTags = filterAnimeGenres.compactMap { $0.anilistTag }
-        let year: Int? = {
-            if case .specific(let y) = filterYear { return y }
-            return nil
-        }()
+    let anilistGenres = filterAnimeGenres.compactMap { $0.anilistGenre }
+    let anilistTags = filterAnimeGenres.compactMap { $0.anilistTag }
+    let year: Int? = {
+        if case .specific(let y) = filterYear { return y }
+        return nil
+    }()
 
-        let animeList = await fetchAniList(tags: anilistTags, year: year)
+    let animeList = await fetchAniList(genres: anilistGenres, tags: anilistTags, year: year)
+    if Task.isCancelled { return }
+
+    await MainActor.run { filterLoadingText = "Đang tải thông tin phim..." }
+
+    var mapped: [Movie] = []
+    var seen = Set<Int>()
+
+    for anime in animeList {
         if Task.isCancelled { return }
-
-        await MainActor.run { filterLoadingText = "Đang tải thông tin phim..." }
-
-        var mapped: [Movie] = []
-        var seen = Set<Int>()
-
-        for anime in animeList {
-            if Task.isCancelled { return }
-            if let tmdbMovie = await mapAniListToTMDB(anime: anime) {
-                if seen.insert(tmdbMovie.id).inserted {
-                    mapped.append(tmdbMovie)
-                }
+        if let tmdbMovie = await mapAniListToTMDB(anime: anime) {
+            if seen.insert(tmdbMovie.id).inserted {
+                mapped.append(tmdbMovie)
             }
-            try? await Task.sleep(nanoseconds: 100_000_000)
         }
-
-        if Task.isCancelled { return }
-        await MainActor.run {
-            filterResults = mapped
-        }
+        try? await Task.sleep(nanoseconds: 100_000_000)
     }
+
+    if Task.isCancelled { return }
+    await MainActor.run {
+        filterResults = mapped
+    }
+}
 
     struct AniListMedia: Codable {
         let id: Int
@@ -1023,53 +1024,59 @@ struct SearchView: View {
         let day: Int?
     }
 
-    func fetchAniList(tags: [String], year: Int?) async -> [AniListMedia] {
-        let url = URL(string: "https://graphql.anilist.co")!
-        var variables: [String: Any] = ["page": 1, "perPage": 20]
-        if !tags.isEmpty {
-            variables["tags"] = tags
+    func fetchAniList(genres: [String], tags: [String], year: Int?) async -> [AniListMedia] {
+    let url = URL(string: "https://graphql.anilist.co")!
+    var variables: [String: Any] = ["page": 1, "perPage": 20]
+    if !genres.isEmpty { variables["genres"] = genres }
+    if !tags.isEmpty { variables["tags"] = tags }
+    if let y = year { variables["year"] = y }
+
+    let query = """
+    query ($page: Int, $perPage: Int, $genres: [String], $tags: [String], $year: Int) {
+      Page(page: $page, perPage: $perPage) {
+        media(type: ANIME, genre_in: $genres, tag_in: $tags, seasonYear: $year, sort: [POPULARITY_DESC]) {
+          id
+          title { romaji english native }
+          coverImage { large medium }
+          startDate { year month day }
+          episodes
+          format
+          description
+          averageScore
+          popularity
         }
-        if let y = year {
-            variables["year"] = y
-        }
-        let query = """
-        query ($page: Int, $perPage: Int, $tags: [String], $year: Int) {
-          Page(page: $page, perPage: $perPage) {
-            media(type: ANIME, tag_in: $tags, seasonYear: $year, sort: [POPULARITY_DESC]) {
-              id
-              title { romaji english native }
-              coverImage { large medium }
-              startDate { year month day }
-              episodes
-              format
-              description
-              averageScore
-              popularity
-            }
-          }
-        }
-        """
-        let body: [String: Any] = ["query": query, "variables": variables]
-        guard let jsonData = try? JSONSerialization.data(withJSONObject: body) else { return [] }
-        var request = URLRequest(url: url)
-        request.httpMethod = "POST"
-        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
-        request.httpBody = jsonData
-        do {
-            let (data, _) = try await URLSession.shared.data(for: request)
-            if let json = try JSONSerialization.jsonObject(with: data) as? [String: Any],
-               let dataDict = json["data"] as? [String: Any],
-               let pageDict = dataDict["Page"] as? [String: Any],
-               let mediaArr = pageDict["media"] as? [[String: Any]] {
-                let mediaData = try JSONSerialization.data(withJSONObject: mediaArr)
-                let decoded = try JSONDecoder().decode([AniListMedia].self, from: mediaData)
-                return decoded
-            }
-        } catch {
-            print("AniList error: \(error)")
-        }
-        return []
+      }
     }
+    """
+    let body: [String: Any] = ["query": query, "variables": variables]
+    guard let jsonData = try? JSONSerialization.data(withJSONObject: body) else { return [] }
+    var request = URLRequest(url: url)
+    request.httpMethod = "POST"
+    request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+    request.httpBody = jsonData
+    do {
+        let (data, response) = try await URLSession.shared.data(for: request)
+        if let http = response as? HTTPURLResponse, http.statusCode >= 400 {
+            print("AniList HTTP \(http.statusCode)")
+            if let bodyStr = String(data: data, encoding: .utf8) {
+                print("AniList body: \(bodyStr.prefix(500))")
+            }
+            return []
+        }
+        if let json = try JSONSerialization.jsonObject(with: data) as? [String: Any],
+           let dataDict = json["data"] as? [String: Any],
+           let pageDict = dataDict["Page"] as? [String: Any],
+           let mediaArr = pageDict["media"] as? [[String: Any]] {
+            let mediaData = try JSONSerialization.data(withJSONObject: mediaArr)
+            let decoded = try JSONDecoder().decode([AniListMedia].self, from: mediaData)
+            print("AniList returned \(decoded.count) results")
+            return decoded
+        }
+    } catch {
+        print("AniList error: \(error)")
+    }
+    return []
+}
 
     func mapAniListToTMDB(anime: AniListMedia) async -> Movie? {
         let titleEnglish = anime.title?.english
@@ -1096,7 +1103,7 @@ struct SearchView: View {
         }
         guard let url = URL(string: urlString) else { return nil }
         do {
-            let (data, _) = try await URLSession.shared.data(from: url)
+            guard let data = await tmdbGetData(url: url) else { return nil }
             if isMovie {
                 struct Resp: Codable { let results: [MovieResult] }
                 struct MovieResult: Codable {
@@ -1441,52 +1448,58 @@ enum AnimeGenre: Hashable, CaseIterable {
         case .yuri: return "Yuri"
         }
     }
-    var anilistTag: String? {
-        switch self {
-        case .action: return "Action"
-        case .adventure: return "Adventure"
-        case .boysLove: return "Boys Love"
-        case .coTrang: return "Historical"
-        case .comedy: return "Comedy"
-        case .demons: return "Demons"
-        case .drama: return "Drama"
-        case .ecchi: return "Ecchi"
-        case .fantasy: return "Fantasy"
-        case .game: return "Game"
-        case .harem: return "Harem"
-        case .historical: return "Historical"
-        case .horror: return "Horror"
-        case .josei: return "Josei"
-        case .kids: return "Kids"
-        case .magic: return "Magic"
-        case .martialArts: return "Martial Arts"
-        case .mecha: return "Mecha"
-        case .military: return "Military"
-        case .music: return "Music"
-        case .mystery: return "Mystery"
-        case .parody: return "Parody"
-        case .police: return "Police"
-        case .psychological: return "Psychological"
-        case .romance: return "Romance"
-        case .samurai: return "Samurai"
-        case .school: return "School"
-        case .scifi: return "Sci-Fi"
-        case .seinen: return "Seinen"
-        case .shoujo: return "Shoujo"
-        case .shoujoAi: return "Girls Love"
-        case .shounen: return "Shounen"
-        case .shounenAi: return "Boys Love"
-        case .sliceOfLife: return "Slice of Life"
-        case .space: return "Space"
-        case .sports: return "Sports"
-        case .superPower: return "Super Power"
-        case .supernatural: return "Supernatural"
-        case .suspense: return "Thriller"
-        case .thriller: return "Thriller"
-        case .vampire: return "Vampire"
-        case .yaoi: return "Boys Love"
-        case .yuri: return "Girls Love"
-        }
+    var anilistGenre: String? {
+    switch self {
+    case .action: return "Action"
+    case .adventure: return "Adventure"
+    case .comedy: return "Comedy"
+    case .drama: return "Drama"
+    case .ecchi: return "Ecchi"
+    case .fantasy: return "Fantasy"
+    case .horror: return "Horror"
+    case .mecha: return "Mecha"
+    case .music: return "Music"
+    case .mystery: return "Mystery"
+    case .psychological: return "Psychological"
+    case .romance: return "Romance"
+    case .scifi: return "Sci-Fi"
+    case .sliceOfLife: return "Slice of Life"
+    case .sports: return "Sports"
+    case .supernatural: return "Supernatural"
+    case .thriller: return "Thriller"
+    case .suspense: return "Thriller"
+    default: return nil
+    }
+}
+
+var anilistTag: String? {
+    switch self {
+    case .boysLove: return "Boys Love"
+    case .shounenAi: return "Boys Love"
+    case .yaoi: return "Boys Love"
+    case .shoujoAi: return "Girls Love"
+    case .yuri: return "Girls Love"
+    case .harem: return "Harem"
+    case .historical: return "Historical"
+    case .coTrang: return "Historical"
+    case .josei: return "Josei"
+    case .kids: return "Kids"
+    case .martialArts: return "Martial Arts"
+    case .military: return "Military"
+    case .police: return "Police"
+    case .parody: return "Parody"
+    case .samurai: return "Samurai"
+    case .school: return "School"
+    case .seinen: return "Seinen"
+    case .shoujo: return "Shoujo"
+    case .shounen: return "Shounen"
+    case .space: return "Space"
+    case .superPower: return "Super Power"
+    case .vampire: return "Vampire"
+    case .demons: return "Demons"
+    case .game: return "Game"
+    case .magic: return "Magic"
+    default: return nil
     }
 }
 
