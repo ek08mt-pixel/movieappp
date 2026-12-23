@@ -1449,57 +1449,57 @@ enum AnimeGenre: Hashable, CaseIterable {
         }
     }
     var anilistGenre: String? {
-    switch self {
-    case .action: return "Action"
-    case .adventure: return "Adventure"
-    case .comedy: return "Comedy"
-    case .drama: return "Drama"
-    case .ecchi: return "Ecchi"
-    case .fantasy: return "Fantasy"
-    case .horror: return "Horror"
-    case .mecha: return "Mecha"
-    case .music: return "Music"
-    case .mystery: return "Mystery"
-    case .psychological: return "Psychological"
-    case .romance: return "Romance"
-    case .scifi: return "Sci-Fi"
-    case .sliceOfLife: return "Slice of Life"
-    case .sports: return "Sports"
-    case .supernatural: return "Supernatural"
-    case .thriller: return "Thriller"
-    case .suspense: return "Thriller"
-    default: return nil
+        switch self {
+        case .action: return "Action"
+        case .adventure: return "Adventure"
+        case .comedy: return "Comedy"
+        case .drama: return "Drama"
+        case .ecchi: return "Ecchi"
+        case .fantasy: return "Fantasy"
+        case .horror: return "Horror"
+        case .mecha: return "Mecha"
+        case .music: return "Music"
+        case .mystery: return "Mystery"
+        case .psychological: return "Psychological"
+        case .romance: return "Romance"
+        case .scifi: return "Sci-Fi"
+        case .sliceOfLife: return "Slice of Life"
+        case .sports: return "Sports"
+        case .supernatural: return "Supernatural"
+        case .thriller: return "Thriller"
+        case .suspense: return "Thriller"
+        default: return nil
+        }
     }
-}
-
-var anilistTag: String? {
-    switch self {
-    case .boysLove: return "Boys Love"
-    case .shounenAi: return "Boys Love"
-    case .yaoi: return "Boys Love"
-    case .shoujoAi: return "Girls Love"
-    case .yuri: return "Girls Love"
-    case .harem: return "Harem"
-    case .historical: return "Historical"
-    case .coTrang: return "Historical"
-    case .josei: return "Josei"
-    case .kids: return "Kids"
-    case .martialArts: return "Martial Arts"
-    case .military: return "Military"
-    case .police: return "Police"
-    case .parody: return "Parody"
-    case .samurai: return "Samurai"
-    case .school: return "School"
-    case .seinen: return "Seinen"
-    case .shoujo: return "Shoujo"
-    case .shounen: return "Shounen"
-    case .space: return "Space"
-    case .superPower: return "Super Power"
-    case .vampire: return "Vampire"
-    case .demons: return "Demons"
-    case .game: return "Game"
-    case .magic: return "Magic"
-    default: return nil
+    var anilistTag: String? {
+        switch self {
+        case .boysLove: return "Boys Love"
+        case .shounenAi: return "Boys Love"
+        case .yaoi: return "Boys Love"
+        case .shoujoAi: return "Girls Love"
+        case .yuri: return "Girls Love"
+        case .harem: return "Harem"
+        case .historical: return "Historical"
+        case .coTrang: return "Historical"
+        case .josei: return "Josei"
+        case .kids: return "Kids"
+        case .martialArts: return "Martial Arts"
+        case .military: return "Military"
+        case .police: return "Police"
+        case .parody: return "Parody"
+        case .samurai: return "Samurai"
+        case .school: return "School"
+        case .seinen: return "Seinen"
+        case .shoujo: return "Shoujo"
+        case .shounen: return "Shounen"
+        case .space: return "Space"
+        case .superPower: return "Super Power"
+        case .vampire: return "Vampire"
+        case .demons: return "Demons"
+        case .game: return "Game"
+        case .magic: return "Magic"
+        default: return nil
+        }
     }
 }
 
