@@ -179,8 +179,9 @@ final class NguonCService {
     private let baseSearchURL = "https://phim.nguonc.com/api/films/search"
     private init() {}
     
-    func fetchStream(imdbID: String, title: String, season: Int? = nil, episode: Int? = nil, completion: @escaping (Result<(URL, [(String, URL)]), Error>) -> Void) {
-        if let cachedSlug = cache.getNguonCSlug(imdbID: imdbID) { fetchDetail(slug: cachedSlug, season: season, episode: episode, completion: completion); return }
+            func fetchStream(imdbID: String, title: String, season: Int? = nil, episode: Int? = nil, completion: @escaping (Result<(URL, [(String, URL)]), Error>) -> Void) {
+        let cacheKey = "\(imdbID)_S\(season ?? 1)"
+        if let cachedSlug = cache.getNguonCSlug(imdbID: cacheKey) { fetchDetail(slug: cachedSlug, season: season, episode: episode, completion: completion); return }
         let searchTitle = season != nil ? "\(title) (Phần \(season!))" : title
         searchFilms(keyword: searchTitle) { [weak self] result in
             guard let self = self else { return }
@@ -202,8 +203,12 @@ final class NguonCService {
             }
             if foundResult != nil { break }
         }
-        group.notify(queue: .main) {
-            if let res = foundResult { self.cache.setNguonCSlug(imdbID: imdbID, slug: films.first?.slug ?? ""); completion(.success(res)) }
+                group.notify(queue: .main) {
+            if let res = foundResult {
+                let cacheKey = "\(imdbID)_S\(season ?? 1)"
+                self.cache.setNguonCSlug(imdbID: cacheKey, slug: films.first?.slug ?? "")
+                completion(.success(res))
+            }
             else { completion(.failure(foundError ?? StreamServiceError.noMatchFound(id: imdbID))) }
         }
     }
