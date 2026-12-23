@@ -151,6 +151,7 @@ class NguonCExtractor {
         return nil
     }
 }
+}
 
 // MARK: - WebView Extractor (fallback)
 class StreamExtractorWebView: NSObject, WKNavigationDelegate, WKScriptMessageHandler {
